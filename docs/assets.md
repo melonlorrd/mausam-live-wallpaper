@@ -11,7 +11,7 @@ Load each from the folder given by `ResourceLocator` with `MTKTextureLoader` (`.
 
 ## Land distance field
 
-**Source:** Natural Earth 1:50m land polygons, GeoJSON: `ne_50m_land.geojson` from https://github.com/nvkelso/natural-earth-vector (directory `geojson/`). Public domain.
+**Source:** Natural Earth 1:50m land polygons, GeoJSON, release v5.1.2: `https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_land.geojson` (1,636,166 bytes). Public domain.
 
 **Encoding:** value 0.5 (byte 128) on the coastline, above 0.5 on land, below 0.5 at sea. Distance scale: ±0.5 corresponds to ±32 pixels, clamped:
 
@@ -28,7 +28,7 @@ byte = clamp(128 + signedDistancePixels * 4, 0, 255)    // positive on land
 
 ## Night lights
 
-**Source:** NASA Earth Observatory "Earth at Night" Black Marble 2016 greyscale global image (3600 × 1800 or larger). Public domain. The maintainer downloads it manually into `Tools/AssetBuilder/input/night_lights_source.*` (see Q4 in [overview.md](overview.md)).
+**Source:** NASA Earth Observatory "Earth at Night" Black Marble 2016 greyscale, 13500 × 6750 (3 km) GeoTIFF from Visible Earth image 144897: `https://assets.science.nasa.gov/content/dam/science/esd/eo/images/imagerecords/144000/144897/BlackMarble_2016_3km_gray_geo.tif` (6,834,518 bytes). Public domain.
 
 **Build steps** (`AssetBuilder lights`):
 
@@ -37,6 +37,10 @@ byte = clamp(128 + signedDistancePixels * 4, 0, 255)    // positive on land
 3. Apply a Gaussian blur, σ = 1.5 pixels, wrapping horizontally.
 4. Apply a curve `out = pow(in, 1.4)` so faint rural light falls away and cities remain.
 5. Write the PNG.
+
+## Fetching sources (D33)
+
+`Tools/AssetBuilder/fetch-sources.sh` (POSIX `sh`, system `curl`, no admin) downloads both files into the git-ignored `Tools/AssetBuilder/input/` as `ne_50m_land.geojson` and `night_lights_source.tif`, verifies each with `shasum -a 256` against the values in the script, and stops on a mismatch. The agent runs it; the maintainer does not need to download anything.
 
 ## AssetBuilder
 

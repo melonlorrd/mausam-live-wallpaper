@@ -39,7 +39,7 @@ Goal: the wind look, driven by synthetic data.
 | 3.2 | `SolarPosition` | Unit test: Tests in [sun position](#sun-position-tests) below |
 | 3.3 | `AppConfiguration`, `ConfigStore` (default file creation, tolerant JSON5 parsing, folder watching), Open Config / Reveal / Reload menu items | Unit test: defaults, clamping, wrong types, unknown keys, comments and trailing commas, `location` as null/string/object. Manual: saving the file in an editor applies changes within 1 s |
 | 3.4 | `OpenMeteoGeocoder`, `PlaceResolver` with geocode cache, status line messages, `check` command | Unit test: geocoder decoding with fixtures (found, not found). Manual: `mausam-live-wallpaper check` with "Lisbon" prints the expected region; changing the config from "Bengaluru" to "Lisbon" moves the view |
-| 3.5 | `AssetBuilder` and the two assets | Assets committed; Manual: visual check in [assets.md](assets.md) |
+| 3.5 | `AssetBuilder`, `fetch-sources.sh` (D33) and the two assets | Assets committed; Manual: visual check in [assets.md](assets.md) |
 | 3.6 | Land, coastline and city lights in the composite; palette by sun elevation | Manual: Correct coastlines for all test locations; no seam at Suva |
 | 3.7 | Region change sequence (fade out/in, re-seed) | Manual: changing the config location Bengaluru → Lisbon looks smooth |
 

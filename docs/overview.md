@@ -43,6 +43,7 @@ A calm, native macOS live wallpaper showing the real atmosphere around a place s
 | D30 | Occlusion grace | Occluded only after 1 s continuous occlusion; visible again immediately (Mission Control / Space transitions flip `occlusionState` within 0.3 s) |
 | D31 | Wallpaper mirror | The app sets a still of its own frame as the system wallpaper (supersedes "the app does not change it"). Mission Control draws other Spaces' thumbnails from the system wallpaper, never from our window; verified 2026-12-08 on macOS 27.2 that one `setDesktopImageURL` per screen updates every Space with no permission. Quit keeps the last frame; only `uninstall.sh` restores the user's latest own wallpaper (recorded before each set, with scaling and clipping). Config `mirrorSystemWallpaper` (default true). Spec: [desktop-integration.md](desktop-integration.md#system-wallpaper) |
 | D32 | Particle look | Sparser, longer streams than first specified: balanced 6,000 particles (low 2,400, high 12,000), `particleAlpha` 0.30, `lineWidth` 1.0 pt, `trailHalfLife` 1.2 s. Chosen by the maintainer on 2026-12-08 from four variants captured on hardware; the original values (20,000, 0.35, 1.25 pt, 0.6 s) read as a dense carpet rather than "thin threads of light". Calm mood mean luminance 0.128 |
+| D33 | Asset sources | The agent fetches both asset sources itself with `Tools/AssetBuilder/fetch-sources.sh` (POSIX `sh` + the system `curl`, SHA-256 checked) instead of the maintainer downloading by hand; resolves former Q4 (2026-12-08). Sources and checksums in [assets.md](assets.md) |
 
 ## Out of scope for v1
 
@@ -53,7 +54,6 @@ Automatic location; settings window or menu items that change settings; 850 hPa 
 | # | Question | Default until answered |
 |---|---|---|
 | Q2 | License | None; no LICENSE file |
-| Q4 | Night-lights source file | Maintainer downloads manually ([assets.md](assets.md)) |
 
 ## Components
 
