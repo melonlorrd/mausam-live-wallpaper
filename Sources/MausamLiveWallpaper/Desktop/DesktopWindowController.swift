@@ -9,7 +9,7 @@ final class DesktopWindowController {
     private let logger = Logger(subsystem: AppInfo.loggerSubsystem, category: "desktop")
     private let window: NSWindow
     private let metalView: MTKView
-    private let renderer: PlaceholderGradientRenderer
+    private let renderer: DisplayRenderer
 
     /// Drawable format of every desktop view (docs/desktop-integration.md); passes build pipelines for it.
     static let pixelFormat: MTLPixelFormat = .bgra8Unorm
@@ -31,7 +31,7 @@ final class DesktopWindowController {
         metalView.preferredFramesPerSecond = 30
         metalView.isPaused = true  // DisplayManager starts it according to RenderState
 
-        let renderer = PlaceholderGradientRenderer(context: context)
+        let renderer = DisplayRenderer(context: context)
         metalView.delegate = renderer
 
         let window = NSWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -99,7 +99,7 @@ final class DesktopWindowController {
 
     var frameCount: Int { renderer.frameCount }
 
-    var latestTrail: MTLTexture? { renderer.latestTrail }
+    var latestTargets: (trail: MTLTexture, glow: MTLTexture)? { renderer.latestTargets }
 
     /// A paused `MTKView` draws no frames at all.
     func setRendering(_ rendering: Bool, framesPerSecond: Int) {

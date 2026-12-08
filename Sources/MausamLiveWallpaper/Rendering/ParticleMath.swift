@@ -10,6 +10,7 @@ enum ParticleMath {
     static let trailHalfLife = 0.6       // seconds
     static let particleAlpha: Float = 0.35
     static let lineWidthPoints = 1.25
+    static let startupFadeSeconds = 3.0
 
     static func particleCount(for quality: QualityLevel) -> Int {
         switch quality {
@@ -17,6 +18,11 @@ enum ParticleMath {
         case .balanced: 20_000
         case .high: 40_000
         }
+    }
+
+    /// `sceneFade` while the scene first appears: 0 to 1 linearly over `startupFadeSeconds`.
+    static func startupFade(elapsed: Double) -> Float {
+        Float(min(max(elapsed / startupFadeSeconds, 0), 1))
     }
 
     /// Trail textures are this fraction of the drawable size.

@@ -2,38 +2,39 @@ import CoreGraphics
 import Metal
 
 /// What every display, the renderer and the wallpaper mirror share: one device, one command queue
-/// (so work from all displays runs in order), the field, and the passes. Passes that need compiled
-/// shaders or data are optional until they exist.
+/// (so work from all displays runs in order), the field, and the passes.
 @MainActor
 final class RenderContext {
     let device: MTLDevice
     let queue: MTLCommandQueue
     let field: SyntheticFieldSource
-    let gradient: GradientPass
     let trails: TrailPass
+    let composite: CompositePass
     let windDebug: WindDebugPass?
     let particles: ParticleSystem?
-    /// The newest trail texture of a display, for wallpaper stills; set by the display manager.
-    var latestTrail: (CGDirectDisplayID) -> MTLTexture? = { _ in nil }
+    /// The newest trail and glow of a display, for wallpaper stills; set by the display manager.
+    var latestTargets: (CGDirectDisplayID) -> (trail: MTLTexture, glow: MTLTexture)? = { _ in nil }
 
-    init(device: MTLDevice, queue: MTLCommandQueue, field: SyntheticFieldSource, gradient: GradientPass,
-         trails: TrailPass, windDebug: WindDebugPass?, particles: ParticleSystem?) {
+    init(device: MTLDevice, queue: MTLCommandQueue, field: SyntheticFieldSource, trails: TrailPass,
+         composite: CompositePass, windDebug: WindDebugPass?, particles: ParticleSystem?) {
         self.device = device
         self.queue = queue
         self.field = field
-        self.gradient = gradient
         self.trails = trails
+        self.composite = composite
         self.windDebug = windDebug
         self.particles = particles
     }
 
-    /// Background (or the `--dev` wind view), then the trails. `includeDebug: false` for wallpaper
-    /// stills, which must never show the developer view.
-    func encodeScene(into encoder: MTLRenderCommandEncoder, trail: MTLTexture?, frameIndex: UInt32, includeDebug: Bool = true) {
-        if !includeDebug || windDebug?.encode(into: encoder, frameIndex: frameIndex) != true {
-            gradient.encode(into: encoder)
-        }
-        if let trail { trails.encodeOverlay(trail, into: encoder) }
+    /// All shared pipelines are compiled.
+    var isReady: Bool { trails.isReady && composite.isReady && particles?.isReady == true }
+
+    /// The composite, or the `--dev` wind view instead. `includeDebug: false` for wallpaper stills,
+    /// which must never show the developer view.
+    func encodeScene(into encoder: MTLRenderCommandEncoder, frame: FrameUniforms, trail: MTLTexture, glow: MTLTexture,
+                     includeDebug: Bool = true) {
+        if includeDebug, windDebug?.encode(into: encoder, frameIndex: frame.frameIndex) == true { return }
+        composite.encode(into: encoder, frame: frame, trail: trail, glow: glow)
     }
 
     /// Per-display uniforms for a drawable and trail texture of the given pixel sizes.

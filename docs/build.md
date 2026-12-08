@@ -6,7 +6,7 @@ Prerequisites: macOS 14+, Swift 6 toolchain (Xcode 16+ or its Command Line Tools
 
 ```text
 Package.swift   Sources/MausamLiveWallpaper/   Tests/MausamLiveWallpaperTests/(Fixtures/)
-Resources/      Shaders/{Common.h, Gradient (placeholder until 2.5), Particles, Trails, Clouds, Glow, Composite}.metal,
+Resources/      Shaders/{Common.h, Particles, Trails, Clouds, Composite (with glow), Debug}.metal,
                 default-config.json, land_sdf.png, night_lights.png
 packaging/launchagent.plist.template
 scripts/        build.sh run-dev.sh install.sh uninstall.sh restart.sh

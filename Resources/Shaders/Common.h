@@ -4,11 +4,6 @@
 #include <metal_stdlib>
 using namespace metal;
 
-// Interleaved gradient noise (Jimenez 2014), in [0, 1). Used for dithering (D13).
-static inline float interleavedGradientNoise(float2 pixel) {
-    return fract(52.9829189 * fract(dot(pixel, float2(0.06711056, 0.00583715))));
-}
-
 struct FullScreenVertex {
     float4 position [[position]];
     float2 uv;  // (0, 0) at the top-left of the screen
@@ -138,4 +133,12 @@ static inline float2 displayToRegionUV(float2 displayUV, constant DisplayUniform
 
 static inline float2 regionToDisplayUV(float2 regionUV, constant DisplayUniforms &display) {
     return 0.5 + (regionUV - 0.5) / display.regionUVScale;
+}
+
+constant float3 bgTopKeys[4]    = { float3(0x05, 0x08, 0x0F), float3(0x0B, 0x10, 0x20), float3(0x1A, 0x1F, 0x33), float3(0x1B, 0x2A, 0x3D) };
+constant float3 bgBottomKeys[4] = { float3(0x0A, 0x13, 0x24), float3(0x1A, 0x1A, 0x33), float3(0x2E, 0x2A, 0x3A), float3(0x24, 0x38, 0x4F) };
+
+// Interleaved gradient noise animated over 64 frames (docs/rendering.md, 5. Composite), in [0, 1).
+static inline float ign(float2 pixel, uint frameIndex) {
+    return fract(52.9829189 * fract(dot(pixel + 5.588238 * float(frameIndex % 64u), float2(0.06711056, 0.00583715))));
 }

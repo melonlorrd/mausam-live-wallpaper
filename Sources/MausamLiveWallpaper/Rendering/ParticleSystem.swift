@@ -16,6 +16,8 @@ final class ParticleSystem {
     var currentBuffer: MTLBuffer { buffers[current] }
     private var advectPipeline: MTLComputePipelineState?
     private var lastStep: Double?
+    /// When the shaders first became ready; the scene fades in from then.
+    private var readyTime: Double?
     private var frameIndex: UInt32 = 0
     /// Uniforms of the latest step, reused by every display's draw in the same frame.
     private(set) var uniforms: FrameUniforms
@@ -51,7 +53,10 @@ final class ParticleSystem {
             throw ShaderLibrary.CompileError(file: "Particles.metal", message: "advectParticles missing")
         }
         advectPipeline = try device.makeComputePipelineState(function: advect)
+        if readyTime == nil { readyTime = AppClock.now }
     }
+
+    var isReady: Bool { advectPipeline != nil }
 
     /// Steps the simulation unless another display already did in this frame. `framesPerSecond` is the
     /// caller's frame rate; calls closer together than half a frame belong to the same frame.
@@ -67,6 +72,7 @@ final class ParticleSystem {
         frame.particleCount = UInt32(count)
         frame.trailFade = ParticleMath.trailFade(dt: dt)
         frame.particleAlpha = ParticleMath.particleAlpha
+        frame.sceneFade = readyTime.map { ParticleMath.startupFade(elapsed: now - $0) } ?? 0
         uniforms = frame
 
         encoder.setComputePipelineState(advectPipeline)

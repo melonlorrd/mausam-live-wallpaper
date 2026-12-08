@@ -13,6 +13,6 @@ fragment float4 windDebugFragment(FullScreenVertex in [[stage_in]],
     float3 hue = 0.5 + 0.5 * cos(angle + float3(0.0, 2.094, 4.189));
     float brightness = 0.08 + 0.6 * clamp(speed / 6.0, 0.0, 1.0);
     float3 colour = hue * brightness;
-    colour += (interleavedGradientNoise(in.position.xy) - 0.5) / 255.0;
+    colour += (ign(in.position.xy, frame.frameIndex) - 0.5) / 255.0;
     return float4(colour, 1.0);
 }

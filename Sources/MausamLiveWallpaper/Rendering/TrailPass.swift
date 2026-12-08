@@ -1,80 +1,66 @@
+import CoreGraphics
 import Metal
 import os
 
-/// Per-display trail textures A/B (`.rgba16Float`, drawable x trailScale), swapped every frame.
-/// Allocated only when the drawable size changes, never inside a frame (docs/rendering.md, Resource lifetime).
+/// Per-display textures (docs/rendering.md, Objects): trail A/B at drawable x trailScale and glow A/B at
+/// drawable x 0.25, all `.rgba16Float`. Allocated only when the drawable size changes, never in a frame.
 @MainActor
-final class TrailTargets {
+final class DisplayTargets {
+    static let pixelFormat = MTLPixelFormat.rgba16Float
+    static let glowScale = 0.25
+
     private(set) var previous: MTLTexture
     private(set) var next: MTLTexture
-    /// True until both textures have been cleared to zero (on creation and on region change).
+    let glowA: MTLTexture
+    let glowB: MTLTexture
+    /// True until both trail textures have been cleared to zero (on creation and on region change).
     var needsClear = true
 
-    init?(device: MTLDevice, width: Int, height: Int) {
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: TrailPass.pixelFormat, width: max(width, 1), height: max(height, 1), mipmapped: false)
-        descriptor.usage = [.renderTarget, .shaderRead]
-        descriptor.storageMode = .private
-        guard let a = device.makeTexture(descriptor: descriptor), let b = device.makeTexture(descriptor: descriptor) else { return nil }
-        (previous, next) = (a, b)
+    init?(device: MTLDevice, drawableWidth: Int, drawableHeight: Int, trailScale: Double) {
+        func make(_ scale: Double) -> MTLTexture? {
+            let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: Self.pixelFormat,
+                width: max(Int((Double(drawableWidth) * scale).rounded()), 1),
+                height: max(Int((Double(drawableHeight) * scale).rounded()), 1),
+                mipmapped: false)
+            descriptor.usage = [.renderTarget, .shaderRead]
+            descriptor.storageMode = .private
+            return device.makeTexture(descriptor: descriptor)
+        }
+        guard let a = make(trailScale), let b = make(trailScale),
+              let glowA = make(Self.glowScale), let glowB = make(Self.glowScale) else { return nil }
+        (previous, next, self.glowA, self.glowB) = (a, b, glowA, glowB)
     }
 
-    var width: Int { next.width }
-    var height: Int { next.height }
+    var trailSize: CGSize { CGSize(width: next.width, height: next.height) }
 
+    /// After a frame `previous` holds the newest trail.
     func swap() { (previous, next) = (next, previous) }
 }
 
-/// Shared pipelines of the trail pass (docs/rendering.md, 2. Trail pass) and the temporary overlay that
-/// adds trails onto the drawable until the composite pass (task 2.5).
+/// Shared pipelines of the trail pass (docs/rendering.md, 2. Trail pass).
 @MainActor
 final class TrailPass {
-    static let pixelFormat = MTLPixelFormat.rgba16Float
-
     private let device: MTLDevice
     private var fadePipeline: MTLRenderPipelineState?
     private var segmentPipeline: MTLRenderPipelineState?
-    private var overlayPipeline: MTLRenderPipelineState?
 
     init(device: MTLDevice) {
         self.device = device
     }
 
-    var isReady: Bool { fadePipeline != nil && segmentPipeline != nil && overlayPipeline != nil }
+    var isReady: Bool { fadePipeline != nil && segmentPipeline != nil }
 
-    func rebuild(from library: ShaderLibrary, drawableFormat: MTLPixelFormat) throws {
-        func function(_ name: String) throws -> MTLFunction {
-            guard let function = library.makeFunction(name) else {
-                throw ShaderLibrary.CompileError(file: "Trails.metal", message: "\(name) missing")
-            }
-            return function
-        }
-        func pipeline(_ vertex: String, _ fragment: String, format: MTLPixelFormat, additive: Bool) throws -> MTLRenderPipelineState {
-            let descriptor = MTLRenderPipelineDescriptor()
-            descriptor.vertexFunction = try function(vertex)
-            descriptor.fragmentFunction = try function(fragment)
-            guard let attachment = descriptor.colorAttachments[0] else {
-                throw ShaderLibrary.CompileError(file: "Trails.metal", message: "no colour attachment")
-            }
-            attachment.pixelFormat = format
-            if additive {
-                // Premultiplied colour added to what is there; alpha unchanged.
-                attachment.isBlendingEnabled = true
-                attachment.sourceRGBBlendFactor = .one
-                attachment.destinationRGBBlendFactor = .one
-                attachment.sourceAlphaBlendFactor = .zero
-                attachment.destinationAlphaBlendFactor = .one
-            }
-            return try device.makeRenderPipelineState(descriptor: descriptor)
-        }
-        let fade = try pipeline("gradientVertex", "trailFadeFragment", format: Self.pixelFormat, additive: false)
-        let segment = try pipeline("trailSegmentVertex", "trailSegmentFragment", format: Self.pixelFormat, additive: true)
-        let overlay = try pipeline("gradientVertex", "trailOverlayFragment", format: drawableFormat, additive: true)
-        (fadePipeline, segmentPipeline, overlayPipeline) = (fade, segment, overlay)
+    func rebuild(from library: ShaderLibrary) throws {
+        let fade = try RenderPipelines.make(device, library, "fullScreenVertex", "trailFadeFragment",
+                                            format: DisplayTargets.pixelFormat, blend: .none)
+        let segment = try RenderPipelines.make(device, library, "trailSegmentVertex", "trailSegmentFragment",
+                                               format: DisplayTargets.pixelFormat, blend: .additive)
+        (fadePipeline, segmentPipeline) = (fade, segment)
     }
 
-    /// Clears both textures (one pass each); used when they are new or the region changed.
-    func encodeClear(_ targets: TrailTargets, into commandBuffer: MTLCommandBuffer) {
+    /// Clears both trail textures (one pass each); used when they are new or the region changed.
+    func encodeClear(_ targets: DisplayTargets, into commandBuffer: MTLCommandBuffer) {
         for texture in [targets.previous, targets.next] {
             let pass = MTLRenderPassDescriptor()
             pass.colorAttachments[0].texture = texture
@@ -87,7 +73,7 @@ final class TrailPass {
     }
 
     /// `previous x trailFade -> next`, then every particle's segment added into `next`.
-    func encode(_ targets: TrailTargets, into commandBuffer: MTLCommandBuffer, frame: FrameUniforms,
+    func encode(_ targets: DisplayTargets, into commandBuffer: MTLCommandBuffer, frame: FrameUniforms,
                 display: DisplayUniforms, particles: ParticleSystem, field: FieldTextures) {
         guard let fadePipeline, let segmentPipeline, let wind0 = field.wind0, let wind1 = field.wind1 else { return }
         let pass = MTLRenderPassDescriptor()
@@ -112,12 +98,33 @@ final class TrailPass {
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: particles.count)
         encoder.endEncoding()
     }
+}
 
-    /// Adds a trail texture onto whatever the encoder has drawn (until the composite pass).
-    func encodeOverlay(_ trail: MTLTexture, into encoder: MTLRenderCommandEncoder) {
-        guard let overlayPipeline else { return }
-        encoder.setRenderPipelineState(overlayPipeline)
-        encoder.setFragmentTexture(trail, index: 0)
-        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+/// Builds render pipelines from the shader library.
+enum RenderPipelines {
+    enum Blend { case none, additive }
+
+    @MainActor
+    static func make(_ device: MTLDevice, _ library: ShaderLibrary, _ vertex: String, _ fragment: String,
+                     format: MTLPixelFormat, blend: Blend) throws -> MTLRenderPipelineState {
+        guard let vertexFunction = library.makeFunction(vertex), let fragmentFunction = library.makeFunction(fragment) else {
+            throw ShaderLibrary.CompileError(file: "shaders", message: "\(vertex) or \(fragment) missing")
+        }
+        let descriptor = MTLRenderPipelineDescriptor()
+        descriptor.vertexFunction = vertexFunction
+        descriptor.fragmentFunction = fragmentFunction
+        guard let attachment = descriptor.colorAttachments[0] else {
+            throw ShaderLibrary.CompileError(file: "shaders", message: "no colour attachment")
+        }
+        attachment.pixelFormat = format
+        if blend == .additive {
+            // Premultiplied colour added to what is there; alpha unchanged.
+            attachment.isBlendingEnabled = true
+            attachment.sourceRGBBlendFactor = .one
+            attachment.destinationRGBBlendFactor = .one
+            attachment.sourceAlphaBlendFactor = .zero
+            attachment.destinationAlphaBlendFactor = .one
+        }
+        return try device.makeRenderPipelineState(descriptor: descriptor)
     }
 }

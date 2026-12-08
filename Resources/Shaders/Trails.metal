@@ -69,8 +69,3 @@ fragment float4 trailSegmentFragment(SegmentVertex in [[stage_in]]) {
     return float4(in.colour * coverage, 0.0);
 }
 
-// Until the composite pass (task 2.5): add the trails onto the background, converted to sRGB.
-fragment float4 trailOverlayFragment(FullScreenVertex in [[stage_in]],
-                                     texture2d<float> trail [[texture(0)]]) {
-    return float4(linearToSrgb(trail.sample(trailSampler, in.uv).rgb), 0.0);
-}

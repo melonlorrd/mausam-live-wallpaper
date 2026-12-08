@@ -11,7 +11,6 @@ final class AppCoordinator {
     private var menuBar: MenuBarController?
     private var displayManager: DisplayManager?
     private var shaderLibrary: ShaderLibrary?
-    private var gradientPass: GradientPass?
     private var wallpaperMirror: WallpaperMirror?
     private var fieldSource: SyntheticFieldSource?
     private var windDebug: WindDebugPass?
@@ -43,20 +42,20 @@ final class AppCoordinator {
         DevConsole.write("resources at \(resources.path)")
 
         if let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() {
-            let pass = GradientPass(device: device, pixelFormat: DesktopWindowController.pixelFormat)
-            gradientPass = pass
             let field = SyntheticFieldSource(textures: FieldTextures(device: device), grid: Self.currentGrid())
             fieldSource = field
             field.start()
             if dev { windDebug = WindDebugPass(device: device, pixelFormat: DesktopWindowController.pixelFormat, field: field) }
             // Config default quality until ConfigStore (task 3.3); power adaptation is task 6.1.
             let particles = ParticleSystem(device: device, queue: queue, field: field, quality: .balanced)
-            let context = RenderContext(device: device, queue: queue, field: field, gradient: pass,
-                                        trails: TrailPass(device: device), windDebug: windDebug, particles: particles)
+            let context = RenderContext(device: device, queue: queue, field: field,
+                                        trails: TrailPass(device: device),
+                                        composite: CompositePass(device: device, drawableFormat: DesktopWindowController.pixelFormat),
+                                        windDebug: windDebug, particles: particles)
             renderContext = context
             loadShaders(device: device, directory: resources.appendingPathComponent("Shaders", isDirectory: true))
             let manager = DisplayManager(context: context)
-            context.latestTrail = { [weak manager] in manager?.latestTrail(for: $0) }
+            context.latestTargets = { [weak manager] in manager?.latestTargets(for: $0) }
             manager.onAllWindowsOccludedChange = { [visibility] in visibility.setAllWindowsOccluded($0) }
             let mirror = WallpaperMirror(context: context)
             wallpaperMirror = mirror
@@ -88,11 +87,15 @@ final class AppCoordinator {
         Task {
             do {
                 try await library.loadAll()
-                try gradientPass?.rebuild(from: library)
                 try windDebug?.rebuild(from: library)
                 try renderContext?.particles?.rebuild(from: library)
-                try renderContext?.trails.rebuild(from: library, drawableFormat: DesktopWindowController.pixelFormat)
-                mirrorWallpaper(reason: "launch")
+                try renderContext?.trails.rebuild(from: library)
+                try renderContext?.composite.rebuild(from: library)
+                // After the 3 s fade-in, once trails have built up, so the first still shows the scene.
+                Task {
+                    try? await Task.sleep(for: .seconds(5))
+                    mirrorWallpaper(reason: "launch")
+                }
             } catch {
                 logger.error("Shader compilation failed: \(String(describing: error), privacy: .public)")
                 FileHandle.standardError.write(Data("\(AppInfo.executableName): shader error: \(error)\n".utf8))
@@ -105,10 +108,10 @@ final class AppCoordinator {
     private func rebuildPipelines() {
         guard let library = shaderLibrary else { return }
         do {
-            try gradientPass?.rebuild(from: library)
             try windDebug?.rebuild(from: library)
             try renderContext?.particles?.rebuild(from: library)
-            try renderContext?.trails.rebuild(from: library, drawableFormat: DesktopWindowController.pixelFormat)
+            try renderContext?.trails.rebuild(from: library)
+            try renderContext?.composite.rebuild(from: library)
         } catch {
             logger.error("Pipeline rebuild failed, keeping previous: \(String(describing: error), privacy: .public)")
             DevConsole.write("pipeline rebuild failed, keeping previous: \(error)")

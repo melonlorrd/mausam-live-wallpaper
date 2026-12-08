@@ -16,9 +16,9 @@ final class WindDebugPass {
     }
 
     func rebuild(from library: ShaderLibrary) throws {
-        guard let vertex = library.makeFunction("gradientVertex"),
+        guard let vertex = library.makeFunction("fullScreenVertex"),
               let fragment = library.makeFunction("windDebugFragment") else {
-            throw ShaderLibrary.CompileError(file: "Debug.metal", message: "gradientVertex or windDebugFragment missing")
+            throw ShaderLibrary.CompileError(file: "Debug.metal", message: "fullScreenVertex or windDebugFragment missing")
         }
         let descriptor = MTLRenderPipelineDescriptor()
         descriptor.vertexFunction = vertex
