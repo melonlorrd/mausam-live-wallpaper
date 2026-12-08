@@ -14,15 +14,15 @@ Colours are defined for four key sun elevations and **interpolated linearly in l
 
 | Token | Night (≤ −12°) | Twilight (−4°) | Golden (+4°) | Day (≥ +15°) |
 |---|---|---|---|---|
-| `bgTop` | `#05080F` | `#0B1020` | `#1A1F33` | `#1B2A3D` |
-| `bgBottom` | `#0A1324` | `#1A1A33` | `#2E2A3A` | `#24384F` |
+| `bgTop` | `#05080F` | `#0B1020` | `#131624` | `#101A26` |
+| `bgBottom` | `#0A1324` | `#1A1A33` | `#201C28` | `#16222F` |
 | `landTint` (brightness multiplier) | 1.15 | 1.12 | 1.10 | 1.08 |
-| `coastGlow` | `#1B3A4A` | `#2A3550` | `#4A4048` | `#3A5468` |
+| `coastGlow` | `#1B3A4A` | `#2A3550` | `#3A3440` | `#243442` |
 | `windLow` | `#0E4A55` | `#2A4560` | `#5A4A55` | `#4C6E85` |
-| `windMid` | `#4FB3C8` | `#8AA6D0` | `#E0B48A` | `#A9CCE0` |
-| `windHigh` | `#D8F4FF` | `#E8E4FF` | `#FFE6C8` | `#F2FAFF` |
-| `cloudLit` | `#3A4658` | `#B89AA8` | `#F2C8A0` | `#C8D2DC` |
-| `cloudShade` | `#141B26` | `#2A2438` | `#4A3A44` | `#5A6878` |
+| `windMid` | `#367C8C` | `#5A6C88` | `#7A624E` | `#5A6E7E` |
+| `windHigh` | `#88AEC0` | `#9490A8` | `#928472` | `#808C98` |
+| `cloudLit` | `#26303E` | `#463A44` | `#504440` | `#323A46` |
+| `cloudShade` | `#0C1118` | `#16121E` | `#1E1822` | `#181D23` |
 | `cityLight` | `#FFB866` | `#FFB866` × 0.6 | 0 | 0 |
 
 Notes:
@@ -34,6 +34,8 @@ Notes:
 ### Brightness limit
 
 After compositing, the mean luminance of the frame must stay below **0.25** (in sRGB, 0–1), so Finder's white icon labels stay readable. Verify with screenshots of each debug mood at day and night. If a combination exceeds it, darken the palette, not the particles.
+
+As tuned (task 5.4, 2026-12-09): background (golden, day), coast glow, `windMid`, `windHigh` and both cloud tokens darkened in four measured passes; `windLow`, `landTint` and `cityLight` unchanged. Measured mean luminance (Bengaluru region, 3024 × 1964, all layers on, sun from the Debug Panel time override at 00:00 / 07:00 / 12:00): Calm 0.128 / 0.157 / 0.164; Windy 0.235 / 0.236 / 0.235; Monsoon 0.200 / 0.244 / 0.233; Clear night 0.161 / 0.177 / 0.183; Live 0.166 / 0.187 / 0.189. Before: up to 0.71 (monsoon noon). Windy and monsoon leave little headroom (worst 0.244).
 
 ## Weather moods
 
