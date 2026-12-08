@@ -39,7 +39,7 @@ A calm, native macOS live wallpaper showing the real atmosphere around a place s
 | D26 | Fallback source | NOAA GFS (GRIB2, NOMADS grib filter) is plan B; not built in v1 |
 | D27 | Toolchain | System Swift toolchain only. No Nix, Rust or other languages |
 | D28 | Tests with CLT only | Add `-Xswiftc -plugin-path -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing` to `swift test`. Full Xcode via `DEVELOPER_DIR` needs no flag |
-| D29 | Naming | "Mausam"; executable `mausam`; targets `Mausam`, `MausamTests`; identifier `com.example.mausam`; paths use `mausam` |
+| D29 | Naming | Project and package `mausam-live-wallpaper`; app display name "Mausam"; executable `mausam`; targets `Mausam`, `MausamTests`; identifier `com.example.mausam`; paths use `mausam` |
 | D30 | Occlusion grace | Occluded only after 1 s continuous occlusion; visible again immediately (Mission Control / Space transitions flip `occlusionState` within 0.3 s) |
 
 ## Out of scope for v1

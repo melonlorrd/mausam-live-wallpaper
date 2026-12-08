@@ -1,4 +1,4 @@
-# Mausam: agent instructions
+# mausam-live-wallpaper: agent instructions
 
 Native macOS live wallpaper rendering real wind and clouds around a configured place with Metal. Single SwiftPM executable (no `.app`), started by a user LaunchAgent, configured by `~/.config/mausam/config.json`.
 

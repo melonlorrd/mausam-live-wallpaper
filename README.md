@@ -1,4 +1,4 @@
-# Mausam
+# mausam-live-wallpaper
 
 A native macOS live wallpaper that shows the real atmosphere around a place you choose: wind drawn as slow streams of light, soft clouds drifting above, and a scene that shifts with the time of day and the weather.
 

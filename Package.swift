@@ -2,7 +2,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "Mausam",
+    name: "mausam-live-wallpaper",
     platforms: [.macOS(.v14)],
     products: [
         .executable(name: "mausam", targets: ["Mausam"])
