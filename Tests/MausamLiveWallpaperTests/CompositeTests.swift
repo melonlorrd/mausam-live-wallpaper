@@ -4,10 +4,21 @@ import Testing
 @testable import MausamLiveWallpaper
 
 @Suite struct CompositeTests {
-    @Test func startupFadeRisesOverThreeSeconds() {
-        #expect(ParticleMath.startupFade(elapsed: -1) == 0)
-        #expect(ParticleMath.startupFade(elapsed: 1.5) == 0.5)
-        #expect(ParticleMath.startupFade(elapsed: 10) == 1)
+    @Test func launchFadeRisesOverThreeSeconds() {
+        let fade = SceneFade(from: 0, to: 1, start: 10, duration: SceneFade.launchSeconds)
+        #expect(fade.value(at: 9) == 0)
+        #expect(fade.value(at: 11.5) == 0.5)
+        #expect(fade.value(at: 20) == 1)
+        #expect(!fade.isFinished(at: 12.9) && fade.isFinished(at: 13))
+    }
+
+    @Test func interruptedFadeContinuesFromWhereItIs() {
+        // Halfway through fading in, a new region change fades out from 0.5, not from 1.
+        let fadingIn = SceneFade(from: 0, to: 1, start: 0, duration: 1.5)
+        let out = fadingIn.retargeted(to: 0, at: 0.75, duration: 0.75)
+        #expect(out.value(at: 0.75) == 0.5)
+        #expect(out.value(at: 1.5) == 0)
+        #expect(SceneFade.visible.value(at: 123) == 1)
     }
 
     /// Renders `compositeFragment` with empty trails and glow (just the night background, vignette and

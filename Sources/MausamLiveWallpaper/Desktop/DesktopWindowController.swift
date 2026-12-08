@@ -104,6 +104,8 @@ final class DesktopWindowController {
 
     var latestTargets: (trail: MTLTexture, glow: MTLTexture)? { renderer.latestTargets }
 
+    func clearTrails() { renderer.clearTrails() }
+
     /// A paused `MTKView` draws no frames at all.
     func setRendering(_ rendering: Bool, framesPerSecond: Int) {
         if rendering { metalView.preferredFramesPerSecond = framesPerSecond }

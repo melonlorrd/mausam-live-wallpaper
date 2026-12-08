@@ -16,8 +16,10 @@ final class ParticleSystem {
     var currentBuffer: MTLBuffer { buffers[current] }
     private var advectPipeline: MTLComputePipelineState?
     private var lastStep: Double?
-    /// When the shaders first became ready; the scene fades in from then.
-    private var readyTime: Double?
+    private let queue: MTLCommandQueue
+    /// `sceneFade` over time: hidden until the shaders are ready, then the launch fade-in, then region changes.
+    var fade = SceneFade(from: 0, to: 0, start: 0, duration: 0)
+    private var hasStarted = false
     /// Debug Panel "Freeze simulation": steps with dt = 0, so particles and trails hold still.
     var isFrozen = false
     private var frameIndex: UInt32 = 0
@@ -27,27 +29,37 @@ final class ParticleSystem {
     init?(device: MTLDevice, queue: MTLCommandQueue, field: SyntheticFieldSource, quality: QualityLevel) {
         let count = ParticleMath.particleCount(for: quality)
         let length = count * MemoryLayout<Particle>.stride
-        let initial = ParticleMath.initialParticles(count: count, base: UInt32(truncatingIfNeeded: Int(AppClock.start * 1000)))
         guard let a = device.makeBuffer(length: length, options: .storageModePrivate),
-              let b = device.makeBuffer(length: length, options: .storageModePrivate),
-              let staging = initial.withUnsafeBytes({ bytes in
-                  bytes.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: length, options: .storageModeShared) }
-              }),
-              let commands = queue.makeCommandBuffer(),
-              let blit = commands.makeBlitCommandEncoder() else { return nil }
-        // The only CPU-to-GPU particle transfer: the initial state, once.
-        blit.copy(from: staging, sourceOffset: 0, to: a, destinationOffset: 0, size: length)
-        blit.copy(from: staging, sourceOffset: 0, to: b, destinationOffset: 0, size: length)
-        blit.endEncoding()
-        commands.commit()
-
+              let b = device.makeBuffer(length: length, options: .storageModePrivate) else { return nil }
         self.device = device
+        self.queue = queue
         self.field = field
         self.count = count
         buffers = [a, b]
         uniforms = field.frameUniforms(time: AppClock.now, frameIndex: 0)
         uniforms.particleCount = UInt32(count)
+        guard seed(base: UInt32(truncatingIfNeeded: Int(AppClock.start * 1000))) else { return nil }
         logger.info("\(count) particles")
+    }
+
+    /// Writes a fresh initial state into both buffers. The only CPU-to-GPU particle transfers are this
+    /// initial state at launch and a re-seed on a region change (rule 4), never per frame.
+    @discardableResult
+    func seed(base: UInt32) -> Bool {
+        let length = count * MemoryLayout<Particle>.stride
+        let initial = ParticleMath.initialParticles(count: count, base: base)
+        guard let staging = initial.withUnsafeBytes({ bytes in
+                  bytes.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: length, options: .storageModeShared) }
+              }),
+              let commands = queue.makeCommandBuffer(),
+              let blit = commands.makeBlitCommandEncoder() else { return false }
+        for buffer in buffers {
+            blit.copy(from: staging, sourceOffset: 0, to: buffer, destinationOffset: 0, size: length)
+        }
+        blit.endEncoding()
+        commands.commit()
+        lastStep = nil  // the next step starts with dt = 0
+        return true
     }
 
     func rebuild(from library: ShaderLibrary) throws {
@@ -55,7 +67,10 @@ final class ParticleSystem {
             throw ShaderLibrary.CompileError(file: "Particles.metal", message: "advectParticles missing")
         }
         advectPipeline = try device.makeComputePipelineState(function: advect)
-        if readyTime == nil { readyTime = AppClock.now }
+        if !hasStarted {
+            hasStarted = true
+            fade = SceneFade(from: 0, to: 1, start: AppClock.now, duration: SceneFade.launchSeconds)
+        }
     }
 
     var isReady: Bool { advectPipeline != nil }
@@ -74,7 +89,7 @@ final class ParticleSystem {
         frame.particleCount = UInt32(count)
         frame.trailFade = ParticleMath.trailFade(dt: dt)
         frame.particleAlpha = ParticleMath.particleAlpha
-        frame.sceneFade = readyTime.map { ParticleMath.startupFade(elapsed: now - $0) } ?? 0
+        frame.sceneFade = fade.value(at: now)
         uniforms = frame
 
         encoder.setComputePipelineState(advectPipeline)

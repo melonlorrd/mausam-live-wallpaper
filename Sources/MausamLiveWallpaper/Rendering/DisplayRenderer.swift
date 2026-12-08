@@ -17,6 +17,9 @@ final class DisplayRenderer: NSObject, MTKViewDelegate {
         targets.map { ($0.previous, $0.glowA) }
     }
 
+    /// Region change: start the next frame from empty trails.
+    func clearTrails() { targets?.needsClear = true }
+
     init(context: RenderContext) {
         self.context = context
         super.init()

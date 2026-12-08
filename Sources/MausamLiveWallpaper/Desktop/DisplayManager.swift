@@ -95,6 +95,11 @@ final class DisplayManager {
         controllers.values.forEach(applyState)
     }
 
+    /// Region change: every display starts again from empty trails.
+    func clearTrails() {
+        controllers.values.forEach { $0.clearTrails() }
+    }
+
     /// The newest trail and glow of a display, for wallpaper stills.
     func latestTargets(for displayID: CGDirectDisplayID) -> (trail: MTLTexture, glow: MTLTexture)? {
         controllers[displayID]?.latestTargets

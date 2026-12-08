@@ -25,6 +25,9 @@ final class AppCoordinator {
     private var debugPlace: ResolvedPlace?
     private var effectivePlace: ResolvedPlace? { debugPlace ?? place }
     private var region: Region?
+    /// The region being faded to during a transition.
+    private var targetRegion: Region?
+    private var transitionTask: Task<Void, Never>?
     /// "Finding Lisbon…" or a not-found message; shown unless the config itself has an error.
     private var locationStatus: String?
     private var resolveTask: Task<Void, Never>?
@@ -298,16 +301,56 @@ final class AppCoordinator {
         let grid = currentGrid()
         let candidate = RegionMath.makeRegion(around: place.coordinate, width: config.regionWidth,
                                               aspect: grid.width / grid.height, spacing: config.gridSpacing)
-        if let region, region.width == candidate.width, region.height == candidate.height,
-           region.spacing == candidate.spacing, !RegionMath.needsNewRegion(current: region, location: place.coordinate) {
+        // Compare with the region being faded to, so changes during a transition do not pile up.
+        if let current = targetRegion ?? region, current.width == candidate.width, current.height == candidate.height,
+           current.spacing == candidate.spacing, !RegionMath.needsNewRegion(current: current, location: place.coordinate) {
             return
         }
+        if region == nil {
+            // The first region appears with the launch fade; no transition needed.
+            applyRegion(candidate)
+        } else {
+            transition(to: candidate)
+        }
+    }
+
+    private func applyRegion(_ candidate: Region) {
         region = candidate
+        targetRegion = nil
         fieldSource?.regionCenter = SIMD2(Float(candidate.center.latitude), Float(candidate.center.longitude))
         updateSun()
         logger.info("New region")
         DevConsole.write(String(format: "region: centre %.1f, %.1f  width %g  height %g",
                                 candidate.center.latitude, candidate.center.longitude, candidate.width, candidate.height))
+    }
+
+    /// Region change sequence (docs/location-and-regions.md): fade the scene out over 1.5 s, swap the region,
+    /// clear the trails, re-seed the particles, fade in over 1.5 s. A change that arrives mid-transition
+    /// fades out from wherever the fade is, so nothing jumps. (The field swap joins when real data does, 4.5.)
+    private func transition(to candidate: Region) {
+        guard let particles = renderContext?.particles else {
+            applyRegion(candidate)
+            return
+        }
+        transitionTask?.cancel()
+        targetRegion = candidate
+        let now = AppClock.now
+        let visible = Double(particles.fade.value(at: now))
+        let fadeOut = SceneFade.regionChangeSeconds * visible
+        particles.fade = particles.fade.retargeted(to: 0, at: now, duration: fadeOut)
+        DevConsole.write(String(format: "region change: fading out over %.2f s", fadeOut))
+        transitionTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(fadeOut))
+            guard let self, !Task.isCancelled else { return }
+            self.applyRegion(candidate)
+            particles.seed(base: UInt32.random(in: 0...UInt32.max))
+            self.displayManager?.clearTrails()
+            particles.fade = SceneFade(from: 0, to: 1, start: AppClock.now, duration: SceneFade.regionChangeSeconds)
+            DevConsole.write("region change: swapped, fading in")
+            try? await Task.sleep(for: .seconds(SceneFade.regionChangeSeconds + 2))
+            guard !Task.isCancelled else { return }
+            self.mirrorWallpaper(reason: "region changed")
+        }
     }
 
     /// "12.97°N 77.59°E" (docs/app-and-settings.md, Config file).
