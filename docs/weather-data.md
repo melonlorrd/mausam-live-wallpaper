@@ -102,6 +102,8 @@ If over budget, first increase the refresh interval up to 3 h, then increase spa
 
 Unit tests: default settings pass; W=40 with s=1 is adjusted; result never exceeds 6,000.
 
+As built (task 4.1, 2026-12-09): at the configured spacing the interval grows only as far as needed (≤ 3 h); once the grid is coarsened (1.5°, then 2°) the interval is 3 h. Gap found by the exhaustive test: very wide regions on tall displays (e.g. W = 60 at 4:3) exceed 6,000 even at 2° and 3 h; with no coarser spacing allowed, the interval then grows beyond 3 h until it fits. `check` prints the plan and any adjustment.
+
 ## Wind conventions
 
 Direction is where the wind comes **from**, clockwise from north:

@@ -38,13 +38,22 @@ enum CheckCommand {
                          place.coordinate.latitude, place.coordinate.longitude, source))
             let frame = NSScreen.screens.first?.frame ?? .zero
             let aspect = frame.height > 0 ? Double(frame.width / frame.height) : 16.0 / 10.0
+            // The budget may coarsen the grid; the region is built with the spacing actually used.
+            let plan = RequestBudget.plan(width: config.regionWidth, aspect: aspect, spacing: config.gridSpacing,
+                                          refreshHours: config.refreshHours, overlay: config.showOverlay)
             let region = RegionMath.makeRegion(around: place.coordinate, width: config.regionWidth,
-                                               aspect: aspect, spacing: config.gridSpacing)
+                                               aspect: aspect, spacing: plan.spacing)
             let grid = RegionMath.makeGrid(for: region)
             print(String(format: "Region:   centre %.1f, %.1f  width %g°  height %g°  grid %d x %d (%d points)",
                          region.center.latitude, region.center.longitude, region.width, region.height,
                          grid.columns, grid.rows, grid.points.count))
-            print("Budget:   computed once weather fetching exists (task 4.1)")
+            let calls = plan.callsPerDay.formatted(.number.grouping(.automatic).locale(Locale(identifier: "en_US")))
+            let limit = RequestBudget.limit.formatted(.number.grouping(.automatic).locale(Locale(identifier: "en_US")))
+            print("Budget:   \(calls) calls/day (limit \(limit))")
+            if plan.refreshHours != config.refreshHours || plan.spacing != config.gridSpacing {
+                print(String(format: "          adjusted to stay within it: refresh every %.2g h, grid spacing %g°",
+                             plan.refreshHours, plan.spacing))
+            }
             return ExitCode.success
         case .failure(.notFound(let name)):
             print("Location: couldn't find \"\(name)\". Check the location in config.json")
