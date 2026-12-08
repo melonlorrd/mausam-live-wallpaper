@@ -2,7 +2,7 @@
 
 Native macOS live wallpaper rendering real wind and clouds around a configured place with Metal. Single SwiftPM executable (no `.app`), started by a user LaunchAgent, configured by `~/.config/mausam-live-wallpaper/config.json`.
 
-**State:** Milestones 1-4 done (2026-12-09). M1: second display, clamshell, fast user switching are known limitations. M2: D32 particle look. M3: regions, sun, config, geocoder + `check`, assets (D33), land/coast/lights, region fade. M4: real Open-Meteo wind with budget, cache, schedule and retries; directions verified against earth.nullschool.net; offline cold start. Targets revised (D34): CPU met (3.87%), footprint 209 MB vs < 200 MB open. M5 done: clouds, shadows, overlay, brightness (worst 0.244). M6: 6.1-6.2 done (power adaptation, profiling). 6.3 not run (known limitation). M7: 7.1 done (About). 7.2 done (README walked through from a fresh config). Next: 7.3 final checklist in [docs/roadmap.md](docs/roadmap.md).
+**State:** Milestones 1-4 done (2026-12-09). M1: second display, clamshell, fast user switching are known limitations. M2: D32 particle look. M3: regions, sun, config, geocoder + `check`, assets (D33), land/coast/lights, region fade. M4: real Open-Meteo wind with budget, cache, schedule and retries; directions verified against earth.nullschool.net; offline cold start. Targets revised (D34): CPU met (3.87%), footprint 209 MB vs < 200 MB open. M5 done: clouds, shadows, overlay, brightness (worst 0.244). M6: 6.1-6.2 done (power adaptation, profiling). 6.3 not run (known limitation). M7: 7.1 done (About). 7.2-7.3 done (README, checklist re-run on the installed build). All milestones done; open: footprint 209 MB vs < 200 MB, 6.3 not run, second display untested.
 
 ## Workflow
 

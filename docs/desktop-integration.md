@@ -39,6 +39,8 @@ If testing shows icons drawn **under** our window, try `CGWindowLevelForKey(.des
 - [x] Logging out and in starts it automatically.
 - [x] Cmd-Tab, the Dock and Mission Control never show the app or its window.
 
+Re-run 2026-12-09 (task 7.3) on the installed LaunchAgent build after the 6.2 display-link change, with render CPU as the indicator: Mission Control keeps rendering (2.9 %), a full-screen app pauses (0.05 %) and leaving it resumes (3.7 %), Show Desktop renders (3.9 %); `kill -9` restarted in under 1 s; Quit stays quit with no windows left; `scripts/restart.sh` starts it; `lsappinfo` reports type UIElement (no Dock, no Cmd-Tab). A fresh config folder gets the commented default and the README flow works (7.2). Not re-run (need the maintainer at the Mac): Finder icon interaction, lock, system and display sleep, logout/login; they were verified in Milestone 1, and pausing now stops the display link through the same `setRendering` path checked above. Still untested: second display, clamshell, fast user switching; the 24 h run (6.3, not run).
+
 ## Displays
 
 - Observe `NSApplication.didChangeScreenParametersNotification`; diff screens by `CGDirectDisplayID` (`screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")]`), add/remove windows and update frames.

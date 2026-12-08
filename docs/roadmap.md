@@ -78,7 +78,7 @@ Goal: the wind look, driven by synthetic data.
 |---|---|---|
 | 7.1 | About window with attribution and config path | Manual: shows Open-Meteo, Natural Earth and NASA credits |
 | 7.2 | Final pass over `default-config.json` comments and README install steps (done 2026-12-09: README rewritten and followed from an empty config folder; default config unchanged) | A new user can install, set a location and see their region using only the README |
-| 7.3 | Full re-run of the desktop-integration checklist and the 24 h reliability run on the installed (LaunchAgent) build | All items pass or are documented as known limitations |
+| 7.3 | Full re-run of the desktop-integration checklist and the 24 h reliability run on the installed (LaunchAgent) build (done 2026-12-09 except the 24 h run and the hands-on items; see [desktop-integration.md](desktop-integration.md#test-checklist)) | All items pass or are documented as known limitations |
 
 ## Sun position tests
 
