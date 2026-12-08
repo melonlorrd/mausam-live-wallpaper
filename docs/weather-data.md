@@ -1,0 +1,159 @@
+# Weather Data
+
+Types referenced here are defined in [data-model.md](data-model.md).
+
+## Source
+
+Open-Meteo forecast API, accessed with `URLSession.shared` (set `User-Agent: mausam/<version>`; no personal details). No API key. Data is CC BY 4.0, free for non-commercial use. Show "Weather data by Open-Meteo.com" in the About window and in the overlay.
+
+## Field request
+
+```text
+GET https://api.open-meteo.com/v1/forecast
+    ?latitude=<lat1>,<lat2>,...
+    &longitude=<lon1>,<lon2>,...
+    &hourly=wind_speed_10m,wind_direction_10m,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation
+    &wind_speed_unit=ms
+    &timeformat=unixtime
+    &past_hours=1
+    &forecast_hours=48
+```
+
+- Format each coordinate with 4 decimal places.
+- **Batch** the grid into requests of at most **100 points**, preserving order. Send batches sequentially with 250 ms between them.
+- Set a 30 s timeout per request.
+
+### Response shape
+
+- With **2 or more** locations the body is a JSON **array**, one object per location, **in request order**.
+- With **1** location the body is a single JSON **object**. The decoder must accept both.
+
+Each object:
+
+```json
+{
+  "latitude": 12.875, "longitude": 77.625,
+  "hourly": {
+    "time": [1765180800, 1765184400],
+    "wind_speed_10m": [3.2, 3.5],
+    "wind_direction_10m": [80, 85],
+    "cloud_cover_low": [20, 35],
+    "cloud_cover_mid": [0, 5],
+    "cloud_cover_high": [60, 40],
+    "precipitation": [0.0, 0.1]
+  }
+}
+```
+
+Rules:
+
+- **Match results to grid points by position, never by the returned `latitude`/`longitude`.** Open-Meteo returns the model cell's coordinates, which differ from the request.
+- All locations share the same `time` array; take it from the first object and verify the others match.
+- Any value may be `null`. Replace a null with the average of non-null neighbours in the same hour (4-neighbourhood); if none, use 0.
+- Convert: cloud cover ÷ 100; wind with `WindMath.components`.
+- An HTTP error body looks like `{"error": true, "reason": "..."}`. Log `reason`.
+
+## Point request
+
+```text
+GET https://api.open-meteo.com/v1/forecast
+    ?latitude=<lat0>&longitude=<lon0>
+    &current=temperature_2m,relative_humidity_2m,surface_pressure,wind_speed_10m,wind_direction_10m,cloud_cover,precipitation,is_day
+    &wind_speed_unit=ms
+    &timeformat=unixtime
+```
+
+The coordinate is the **snapped** location (same snapping as the region centre). Values are under `"current"`. Fetched on the same schedule as the field, only when the overlay is enabled.
+
+## Schedule
+
+| Event | Action |
+|---|---|
+| Launch | Load cache for the current region; fetch if cache is missing or older than the refresh interval |
+| Every refresh interval (default 2 h, allowed 1–3 h) | Fetch field (and point if overlay on) |
+| New region | Load cache or fetch immediately |
+| Wake / network restored | Fetch if the last successful fetch is older than the refresh interval |
+| Fetch fails | Retry after 1, 2, 4, 8, 16 min, then fall back to the normal interval |
+| HTTP 429 | Wait for `Retry-After` seconds if present, otherwise 1 h |
+
+Use a single `Task` loop in `AppCoordinator` for scheduling; cancel and restart it on region change. Never fetch from rendering code.
+
+## Cache
+
+`WeatherCache` is an `actor` holding the current forecasts in memory and on disk under `~/Library/Caches/mausam/` (formats in [data-model.md](data-model.md#persistence-formats)).
+
+- **Field forecasts** are keyed by region (centre, width, height, spacing). Keep at most **5** files; when storing a sixth, delete the least recently modified. Reading a file updates its modification date (`FileManager.setAttributes`), so frequently used regions stay.
+- **Point forecast:** only the latest is kept.
+- **Geocoding results:** one `geocode.json` dictionary keyed by the exact config string. Successful lookups only.
+- Write with `Data.write(to:options: .atomic)`. A file that fails to decode is deleted and treated as missing.
+- On launch, the cache for the current region is used immediately if present, whatever its age; a fetch follows if it is older than the refresh interval.
+- A forecast is **stale** when `FieldTiming.frame` reports `isStale` (now is past the last forecast hour). Stale data keeps animating on the last hour and the status line and overlay show its age.
+
+## Request budget
+
+Open-Meteo's free tier allows about 10,000 calls per day, and each location in a request counts as one call. `RequestBudget` enforces:
+
+```text
+callsPerDay = points × (24 / refreshHours) + (overlay ? 24 / refreshHours : 0)
+callsPerDay must be ≤ 6,000      // 60% of the limit, leaves headroom
+```
+
+If over budget, first increase the refresh interval up to 3 h, then increase spacing to 1.5° and then 2°. Default: 486 points × 12 = 5,832 + 12 = 5,844 calls/day.
+
+Unit tests: default settings pass; W=40 with s=1 is adjusted; result never exceeds 6,000.
+
+## Wind conventions
+
+Direction is where the wind comes **from**, clockwise from north:
+
+```swift
+static func components(speed: Double, fromDirection degrees: Double) -> (u: Double, v: Double) {
+    let r = degrees * .pi / 180
+    return (-speed * sin(r), -speed * cos(r))
+}
+```
+
+Unit tests:
+
+| speed, direction | (u, v) |
+|---|---|
+| 10, 0 (from north) | (0, -10) |
+| 10, 90 (from east) | (-10, 0) |
+| 10, 180 (from south) | (0, 10) |
+| 10, 270 (from west) | (10, 0) |
+
+Always interpolate `u`/`v`, never angles.
+
+## Time selection
+
+`FieldTiming.frame(for: now, times:)`:
+
+- `index0` = last index with `times[i] <= now`; `index1 = index0 + 1`; `blend = (now - times[index0]) / (times[index1] - times[index0])`.
+- If `now < times[0]`: `index0 = index1 = 0`, `blend = 0`.
+- If `now >= times.last`: `index0 = index1 = last`, `blend = 0`, `isStale = true`.
+- Return `nil` for an empty array.
+
+Unit tests cover all four cases.
+
+## Field builder (textures)
+
+Runs only when the forecast changes or `index0` changes. Creates/updates:
+
+| Texture | Pixel format | Size | Contents |
+|---|---|---|---|
+| `wind0`, `wind1` | `.rg16Float` | columns × rows | `u`, `v` (m/s) for `index0` / `index1` |
+| `cloud0`, `cloud1` | `.rgba16Float` | columns × rows | low, mid, high (0–1), precipitation (mm/h) |
+
+- Row 0 of the texture is grid row 0 (north).
+- Convert `Float` to `Float16` on the CPU and upload with `replace(region:mipmapLevel:withBytes:bytesPerRow:)`.
+- `blend` is passed to shaders every frame in the uniforms; it is not baked into textures.
+
+Also computed here, for the overlay fallback when no point forecast exists: the wind at the grid point nearest the region centre.
+
+## Alternative sources
+
+Not built in v1 (D26); keep `WeatherProvider` general. Plan B is NOAA GFS 0.25° via the NOMADS grib filter (`UGRD`/`VGRD` 10 m, `LCDC`/`MCDC`/`HCDC`, `PRATE`), which needs a GRIB2 decoder (templates 5.0, 5.2, 5.3) but has no per-point budget.
+
+## Verification (manual, required for Milestone 4)
+
+For Bengaluru, Lisbon and the mid-Pacific point, compare particle flow with earth.nullschool.net (surface wind) at the same time. Directions must agree; a mirrored or rotated field means a sign error.

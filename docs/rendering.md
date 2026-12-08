@@ -1,0 +1,233 @@
+# Rendering
+
+Everything per frame runs on the GPU. Particle state never travels between CPU and GPU after setup. What the result should look like is in [visual-design.md](visual-design.md); coordinate spaces are in [data-model.md](data-model.md).
+
+## Objects
+
+| Object | Count | Notes |
+|---|---|---|
+| `MTLDevice`, `MTLCommandQueue` | 1 | `MTLCreateSystemDefaultDevice()` |
+| Particle buffers A/B | 1 pair, shared | `.storageModePrivate`, ping-pong |
+| Wind/cloud textures `t0`/`t1` | shared | From the field builder |
+| Static textures | shared | `land_sdf`, `night_lights`; see [assets.md](assets.md) |
+| `MTKView` | 1 per display | `colorPixelFormat = .bgra8Unorm`, `framebufferOnly = true` |
+| Trail textures A/B | 1 pair per display | `.rgba16Float`, size = drawable × `trailScale` |
+| Cloud texture | 1 per display | `.rgba16Float`, size = drawable × 0.5 |
+| Glow textures | 2 per display | `.rgba16Float`, size = drawable × 0.25 |
+
+## Per-frame order
+
+The coordinator drives one `Renderer.tick(time:)` per frame from the primary display's `MTKView` delegate. Other displays' views have `isPaused = true` and are drawn explicitly from the same tick (`view.draw()`), so the simulation steps exactly once per frame.
+
+```text
+1. Update uniforms (one small buffer, triple-buffered, guarded by a DispatchSemaphore(3)).
+2. Compute: advect particles A → B (once).
+For each display:
+3. Trail pass:  trailPrev × fade → trailNext; then draw particle segments into trailNext.
+4. Cloud pass:  render clouds into the cloud texture.
+5. Glow pass:   downsample trailNext → glow, blur horizontally, blur vertically.
+6. Composite:   draw into the drawable.
+7. Swap particle buffers and per-display trail textures.
+```
+
+`Δt` = clamp(actual frame time, 0, 0.1 s), so a stall never makes particles jump.
+
+## Shared structs (`Common.h`)
+
+Mirror these exactly in Swift. Use `SIMD2<Float>` / `SIMD4<Float>` and check sizes in a unit test: `MemoryLayout<Particle>.stride == 32`, `MemoryLayout<FrameUniforms>.stride == 88`, `MemoryLayout<DisplayUniforms>.stride == 24`.
+
+```metal
+struct Particle {          // 32 bytes
+    float2 position;       // region UV
+    float2 previous;       // region UV, last frame
+    float  age;            // seconds
+    float  lifetime;       // seconds
+    uint   seed;
+    float  _pad;
+};
+
+struct FrameUniforms {
+    float  time;                 // seconds since app start
+    float  dt;                   // seconds
+    float  fieldBlend;           // FieldFrame.blend
+    float  sceneFade;            // 0..1, region-change and startup fade
+    float2 velocityScale;        // (1/(m·W), -1/(m·H)) · visualTimeScale; m = metersPerDegree
+    float2 regionSize;           // (W, H) map degrees
+    float2 regionCenter;         // (lat0, lon0) degrees
+    float2 gridSize;             // (columns, rows)
+    float  gridSpacing;          // s
+    float  trailFade;            // per-frame multiplier
+    float  particleAlpha;
+    float  lineWidthPixels;      // in trail texture pixels
+    float  sunElevation;         // degrees
+    float  sunAzimuth;           // degrees
+    float  cloudOpacity;         // 0 when clouds are off
+    float  coastlineOpacity;     // 0 when coastlines are off
+    uint   particleCount;
+    uint   frameIndex;
+};
+
+struct DisplayUniforms {
+    float2 regionUVScale;        // aspect-fill scale, data-model.md
+    float2 drawableSize;         // pixels
+    float2 trailSize;            // pixels
+};
+```
+
+## Constants
+
+| Name | Value | Notes |
+|---|---|---|
+| `particleCount` | low 8,000 / balanced 20,000 / high 40,000 | |
+| `lifetime` | uniform random in [4, 10] s | per particle, from its seed |
+| `referenceSpeed` | 10 m/s | |
+| `crossingSeconds` | 30 s | a `referenceSpeed` wind crosses the region width in this time |
+| `visualTimeScale` | `W · metersPerDegree / (referenceSpeed · crossingSeconds)` | ≈ 8,900 at W=24 |
+| `trailHalfLife` | 0.6 s | |
+| `trailFade` | `pow(0.5, dt / trailHalfLife)` | frame-rate independent |
+| `trailScale` | low 0.33 / balanced 0.5 / high 0.75 | |
+| `lineWidth` | 1.25 pt × backing scale × `trailScale` pixels | |
+| `particleAlpha` | 0.35 | |
+| `cloudSpeedFactor` | 0.3 | clouds drift at 30% of particle speed |
+| `glowStrength` | 0.25 | |
+| `sceneFade` duration | 1.5 s out, 1.5 s in; 3 s fade-in on launch | |
+
+## 1. Advection (compute kernel `advectParticles`)
+
+One thread per particle, threadgroup size 256.
+
+```text
+p = in[i]
+w = mix(sample(wind0, p.position), sample(wind1, p.position), fieldBlend)    // m/s
+p.previous = p.position
+p.position += w * velocityScale * dt
+p.age += dt
+if p.age > p.lifetime || any(p.position < 0) || any(p.position > 1):
+    p.seed     = pcgHash(p.seed)
+    p.position = (rand01(p.seed), rand01(pcgHash(p.seed ^ 0x9E3779B9)))
+    p.previous = p.position          // prevents a streak across the screen
+    p.age      = 0
+    p.lifetime = mix(4, 10, rand01(pcgHash(p.seed + 1)))
+out[i] = p
+```
+
+`sample(wind, uv)` converts region UV to grid texture coordinates as in [location-and-regions.md](location-and-regions.md#sampling-the-grid-from-region-uv).
+
+Initial state (CPU, once, then copied to private storage): random positions, `previous = position`, **random `age` in [0, lifetime)** so respawns are staggered from the first frame.
+
+`pcgHash`: the standard 32-bit PCG hash (`state = v * 747796405u + 2891336453u; word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u; return (word >> 22u) ^ word;`). `rand01(x) = float(x) / 4294967295.0`.
+
+## 2. Trail pass
+
+1. Render pass into `trailNext` with `loadAction = .dontCare`: full-screen triangle sampling `trailPrev`, output `prev * trailFade`.
+2. In the same pass, draw particles with **additive blending** (`source = .one`, `destination = .one`):
+   - Instanced draw: 6 vertices × `particleCount` instances.
+   - Vertex shader maps `previous` and `position` from region UV to display UV (inverse of the aspect-fill transform), then to trail pixels, and expands the segment into a quad `lineWidth + 2` pixels wide (1 px feather each side), with round-ish caps by extending each end by half the width.
+   - Skip (output degenerate triangles) when the segment length in region UV > 0.05.
+   - Fragment: `coverage = 1 - smoothstep(halfWidth - 1, halfWidth + 1, distanceToCentreLine)`.
+   - Colour: `particleColour(speed) * particleAlpha * coverage * envelope(age/lifetime) * sceneFade`, premultiplied.
+   - `envelope(t) = smoothstep(0, 0.15, t) * (1 - smoothstep(0.75, 1, t))`.
+   - `particleColour(speed)`: `k = pow(clamp(speed / 20, 0, 1), 0.7)`; mix palette stops `windLow → windMid` for `k < 0.5`, `windMid → windHigh` above (see [visual-design.md](visual-design.md)).
+
+Clear both trail textures to zero when created and on region change.
+
+## 3. Cloud pass
+
+Fragment shader over the cloud texture. For each pixel's region UV:
+
+```text
+cover   = mix(sample(cloud0, uv), sample(cloud1, uv), fieldBlend)        // low, mid, high, precip
+wind    = mix(sample(wind0,  uv), sample(wind1,  uv), fieldBlend)
+flowUV  = wind * velocityScale * cloudSpeedFactor                         // UV per second
+
+// Flow map with two phases, period T = 8 s
+phaseA  = fract(time / T);  phaseB = fract(time / T + 0.5)
+uvA     = uv - flowUV * phaseA * T
+uvB     = uv - flowUV * phaseB * T
+weightA = 1 - abs(2 * phaseA - 1)
+n(uvX)  = weightA * N(uvA) + (1 - weightA) * N(uvB)      // N is the layer's noise
+
+density(layer) = smoothstep(1 - c - 0.15, 1 - c + 0.15, n) * c^0.5    // c = layer cover
+```
+
+Layer noise `N` (all in map-space units so features keep their size at any region width; `mapUV = uv * regionSize`):
+
+| Layer | Noise | Base frequency (cycles per map degree) | Octaves | Notes |
+|---|---|---|---|---|
+| Low | Domain-warped fBm (simplex), warp strength 0.6 | 0.35 | 5 | Puffy |
+| Mid | fBm | 0.2 | 4 | Softer, density × 0.7 |
+| High | fBm, coordinates stretched ×4 along the wind direction | 0.25 | 3 | Streaky, density × 0.5 |
+
+Each layer uses a different constant offset added to its coordinates so they do not line up.
+
+Lighting:
+
+```text
+sunDir2D = (sin(azimuth), -cos(azimuth)) in display orientation (north up)
+lit      = clamp(0.6 + 4.0 * (density(uv) - density(uv + sunDir2D * 0.004)), 0, 1)
+colour   = mix(cloudShade, cloudLit, lit)       // palette colours by sun elevation
+alpha    = density
+```
+
+Combine layers back to front (high, mid, low) with premultiplied "over". Output premultiplied RGBA.
+
+**Cloud shadows** are computed in the composite without recomputing noise: sample the cloud texture's alpha at a UV offset away from the sun:
+
+```text
+shadow = sunElevation > 0 ? 0.35 * cloudTexture.sample(displayUV - sunDir2D * 0.01).a : 0
+```
+
+This is an approximation and is good enough.
+
+## 4. Glow pass
+
+Downsample `trailNext` to quarter resolution (bilinear), then a separable 9-tap Gaussian (σ ≈ 2 texels) horizontally then vertically.
+
+## 5. Composite
+
+Full-screen triangle into the drawable. For each pixel: display UV → region UV → `(lat, lon)` (for static textures).
+
+```text
+colour  = background gradient (palette, vertical: top → bottom)
+land    = smoothstep(0.48, 0.52, landSDF(lat, lon))
+colour  = mix(colour, colour * landTint, land)
+coast   = (1 - smoothstep(0.0, 0.03, abs(landSDF - 0.5))) * coastlineOpacity
+colour += coastGlow * coast
+lights  = nightLights(lat, lon) * nightFactor * (1 - cloud.a * 0.8)
+colour += cityLight * lights
+colour *= 1 - shadow
+colour  = colour * (1 - cloud.a * cloudOpacity) + cloud.rgb * cloudOpacity
+colour += trail.rgb                            // upscaled with linear sampling
+colour += glow.rgb * glowStrength
+colour *= vignette(displayUV)                  // 1 at centre, 0.85 at corners
+colour  = mix(backgroundGradient, colour, sceneFade)
+colour += (ign(pixel, frameIndex) - 0.5) / 255 // dithering, applied last
+```
+
+- `nightFactor = 1 - smoothstep(-6, 0, sunElevation)`.
+- `ign` is interleaved gradient noise: `fract(52.9829189 * fract(dot(pixel + 5.588238 * (frameIndex % 64), float2(0.06711056, 0.00583715))))`.
+- Static textures use a sampler with `sAddressMode = .repeat`, `tAddressMode = .clampToEdge`, linear filtering; global texture coordinates are `((lon + 180) / 360, (90 - lat) / 180)`.
+- The overlay (text) is **not** drawn in Metal. It is a separate transparent `NSView` layer above the `MTKView` in the same window.
+
+## Debug overrides
+
+The Debug Panel (menu item shown only with `--dev`) can override:
+
+| Override | Effect |
+|---|---|
+| Time of day | Replaces `sunElevation`/`sunAzimuth` with a slider over 0–24 h for today at the region centre |
+| Mood: calm / windy / monsoon / clear night | Replaces wind and cloud textures with synthetic fields (below) |
+| Location | Uses a test location instead of the config location, without changing the config file |
+| Show FPS and GPU time | Draws them in the overlay view |
+| Freeze simulation | Sets `dt = 0` |
+
+Synthetic fields (also used before any real data exists):
+
+- **Wind:** sum of 3 Rankine-like vortices drifting slowly, plus a uniform 3 m/s westerly. Calm scales the result by 0.4, windy by 2.0.
+- **Clouds:** calm/clear night = 0.1 everywhere; monsoon = low 0.9, mid 0.7, high 0.5; windy = 0.4 each.
+
+## Resource lifetime
+
+- Allocate once; reallocate per-display textures only when the drawable size or quality changes (`mtkView(_:drawableSizeWillChange:)`).
+- On `MTLDevice` removal (`MTLCopyAllDevicesWithObserver`), tear down and rebuild the renderer.
+- Never allocate buffers or textures inside `tick`.
