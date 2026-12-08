@@ -38,11 +38,27 @@ static inline float vignette(float2 displayUV) {
 
 fragment float4 compositeFragment(FullScreenVertex in [[stage_in]],
                                   constant FrameUniforms &frame [[buffer(0)]],
+                                  constant DisplayUniforms &display [[buffer(1)]],
                                   texture2d<float> trail [[texture(0)]],
-                                  texture2d<float> glow [[texture(1)]]) {
+                                  texture2d<float> glow [[texture(1)]],
+                                  texture2d<float> landSDF [[texture(2)]],
+                                  texture2d<float> nightLights [[texture(3)]]) {
     float elevation = frame.sunElevation;
     float3 background = mix(paletteColour(bgTopKeys, elevation), paletteColour(bgBottomKeys, elevation), in.uv.y);
     float3 colour = background;
+
+    // Land, coast and city lights, looked up by latitude and longitude.
+    float2 latLon = regionUVToLatLon(displayToRegionUV(in.uv, display), frame);
+    float2 global = globalTexCoord(latLon);
+    float sdf = landSDF.sample(globalSampler, global).r;
+    float land = smoothstep(0.48, 0.52, sdf);
+    colour = mix(colour, colour * paletteScalar(landTintKeys, elevation) * float3(1.0, 0.98, 0.94), land);
+    float coast = (1.0 - smoothstep(0.0, 0.03, abs(sdf - 0.5))) * frame.coastlineOpacity;
+    colour += paletteColour(coastGlowKeys, elevation) * coast;
+    float nightFactor = 1.0 - smoothstep(-6.0, 0.0, elevation);
+    float lights = nightLights.sample(globalSampler, global).r * nightFactor;  // x (1 - cloud.a x 0.8) with clouds (5.2)
+    colour += paletteColour(cityLightKeys, elevation) * lights;
+
     colour += trail.sample(linearClamp, in.uv).rgb;
     colour += glow.sample(linearClamp, in.uv).rgb * glowStrength;
     colour *= vignette(in.uv);

@@ -210,6 +210,7 @@ colour += (ign(pixel, frameIndex) - 0.5) / 255 // dithering, applied last
 - `ign` is interleaved gradient noise: `fract(52.9829189 * fract(dot(pixel + 5.588238 * (frameIndex % 64), float2(0.06711056, 0.00583715))))`.
 - Static textures use a sampler with `sAddressMode = .repeat`, `tAddressMode = .clampToEdge`, linear filtering; global texture coordinates are `((lon + 180) / 360, (90 - lat) / 180)`.
 - The overlay (text) is **not** drawn in Metal. It is a separate transparent `NSView` layer above the `MTKView` in the same window.
+- Land, coast and lights as built (task 3.6, 2026-12-09): display UV → region UV (aspect-fill) → map space → (lat, lon) with `lon = lon0 + x / cos(lat0)` left unwrapped (the static sampler repeats horizontally, so ±180° has no seam); `land_sdf` and `night_lights` load through `MTKTextureLoader` into `.r8Unorm` with 1 × 1 placeholders when missing. `cityLight` at twilight scales the sRGB token by 0.6 before linearising. The sun is computed at the region centre once a minute (Night palette without a location); `coastlineOpacity` fades over 1.5 s when `showCoastlines` changes. Shader lookup agrees with `Region.coordinate(map:)` (`MapLookupTests`). Verified on hardware for Bengaluru, Lisbon, Mid-Pacific, Tromsø and Suva (night and day palettes, lights over cities, no seam at Suva); mean luminance 0.136–0.150 at night, **0.248 Mid-Pacific and 0.252 Suva in daylight** (task 5.4).
 - Implementation (2026-12-08): the composite works in linear RGB (palette tokens converted from sRGB) and encodes to sRGB once, before dithering, so the dither acts on the final 8-bit values. Background = vertical mix of `bgTop`/`bgBottom` in display UV. `vignette(uv) = 1 − 0.15·d²`, `d` = distance from the centre normalised to 1 at the corners. Glow: `glowA` (drawable × 0.25) ← trail, blur H into `glowB`, blur V back into `glowA`; weights `exp(−i²/8)` normalised. Land, coast, lights, clouds and shadow join in Milestones 3 and 5. Startup: `sceneFade` rises linearly over 3 s from when the pipelines are first ready; the launch wallpaper still is taken 5 s after that. Measured: calm mood mean luminance 0.204; `CompositeTests` renders the night background and checks dithering and the absence of bands.
 
 ## Debug overrides
@@ -218,9 +219,9 @@ The Debug Panel (menu item shown only with `--dev`) can override:
 
 | Override | Effect |
 |---|---|
-| Time of day | Replaces `sunElevation`/`sunAzimuth` with a slider over 0–24 h for today at the region centre |
+| Time of day | Replaces `sunElevation`/`sunAzimuth` with a slider over 0–24 h for today at the region centre (local solar time from longitude, no time-zone data; 0,0 without a region) |
 | Mood: calm / windy / monsoon / clear night | Replaces wind and cloud textures with synthetic fields (below) |
-| Location | Uses a test location instead of the config location, without changing the config file |
+| Location | Uses a test location instead of the config location, without changing the config file (picker of the test locations in location-and-regions.md) |
 | Show FPS and GPU time | Draws them in the overlay view |
 | Freeze simulation | Sets `dt = 0` |
 

@@ -12,6 +12,7 @@ final class RenderContext {
     let quality: QualityLevel
     let trails: TrailPass
     let composite: CompositePass
+    let statics: StaticTextures
     let windDebug: WindDebugPass?
     let particles: ParticleSystem?
     /// Set while the Debug Panel is open.
@@ -20,13 +21,14 @@ final class RenderContext {
     var latestTargets: (CGDirectDisplayID) -> (trail: MTLTexture, glow: MTLTexture)? = { _ in nil }
 
     init(device: MTLDevice, queue: MTLCommandQueue, field: SyntheticFieldSource, quality: QualityLevel, trails: TrailPass,
-         composite: CompositePass, windDebug: WindDebugPass?, particles: ParticleSystem?) {
+         composite: CompositePass, statics: StaticTextures, windDebug: WindDebugPass?, particles: ParticleSystem?) {
         self.device = device
         self.queue = queue
         self.field = field
         self.quality = quality
         self.trails = trails
         self.composite = composite
+        self.statics = statics
         self.windDebug = windDebug
         self.particles = particles
     }
@@ -36,10 +38,10 @@ final class RenderContext {
 
     /// The composite, or the `--dev` wind view instead. `includeDebug: false` for wallpaper stills,
     /// which must never show the developer view.
-    func encodeScene(into encoder: MTLRenderCommandEncoder, frame: FrameUniforms, trail: MTLTexture, glow: MTLTexture,
-                     includeDebug: Bool = true) {
+    func encodeScene(into encoder: MTLRenderCommandEncoder, frame: FrameUniforms, display: DisplayUniforms,
+                     trail: MTLTexture, glow: MTLTexture, includeDebug: Bool = true) {
         if includeDebug, windDebug?.encode(into: encoder, frameIndex: frame.frameIndex) == true { return }
-        composite.encode(into: encoder, frame: frame, trail: trail, glow: glow)
+        composite.encode(into: encoder, frame: frame, display: display, trail: trail, glow: glow, statics: statics)
     }
 
     /// Per-display uniforms for a drawable and trail texture of the given pixel sizes.

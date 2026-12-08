@@ -21,6 +21,9 @@ final class AppCoordinator {
     private let placeResolver = PlaceResolver()
     /// The last place resolved in this session; kept when a later lookup fails or the location is removed.
     private var place: ResolvedPlace?
+    /// Debug Panel test location; takes precedence over `place` while set.
+    private var debugPlace: ResolvedPlace?
+    private var effectivePlace: ResolvedPlace? { debugPlace ?? place }
     private var region: Region?
     /// "Finding Lisbon…" or a not-found message; shown unless the config itself has an error.
     private var locationStatus: String?
@@ -66,9 +69,11 @@ final class AppCoordinator {
         logger.info("Config at \(store.url.path, privacy: .public)")
         DevConsole.write("config at \(store.url.path)")
 
-        if let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() {
+        if let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
+           let statics = StaticTextures(device: device, resources: resources) {
             let field = SyntheticFieldSource(textures: FieldTextures(device: device), grid: currentGrid())
             fieldSource = field
+            field.setCoastlinesVisibleImmediately(store.current.showCoastlines)
             field.start()
             if dev { windDebug = WindDebugPass(device: device, pixelFormat: DesktopWindowController.pixelFormat, field: field) }
             // Quality is read at launch; switching it while running is task 6.1.
@@ -77,7 +82,7 @@ final class AppCoordinator {
             let context = RenderContext(device: device, queue: queue, field: field, quality: quality,
                                         trails: TrailPass(device: device),
                                         composite: CompositePass(device: device, drawableFormat: DesktopWindowController.pixelFormat),
-                                        windDebug: windDebug, particles: particles)
+                                        statics: statics, windDebug: windDebug, particles: particles)
             renderContext = context
             loadShaders(device: device, directory: resources.appendingPathComponent("Shaders", isDirectory: true))
             let manager = DisplayManager(context: context)
@@ -104,6 +109,7 @@ final class AppCoordinator {
             logger.error("No Metal device or command queue available; no wallpaper windows created")
         }
         resolveLocation()
+        startSunTimer()
         updateStatusLine()
         visibility.start()
         if dev { startFrameLog() }
@@ -176,6 +182,9 @@ final class AppCoordinator {
             resolveFailures = 0
             resolveLocation()
         }
+        if config.showCoastlines != previous.showCoastlines {
+            fieldSource?.setCoastlinesVisible(config.showCoastlines, at: AppClock.now)
+        }
         if config.mirrorSystemWallpaper != previous.mirrorSystemWallpaper {
             wallpaperMirror?.isEnabled = config.mirrorSystemWallpaper
             if config.mirrorSystemWallpaper { mirrorWallpaper(reason: "enabled in config") }
@@ -184,7 +193,7 @@ final class AppCoordinator {
             logger.info("Quality change takes effect after a restart until task 6.1")
             DevConsole.write("quality change takes effect after a restart (task 6.1)")
         }
-        // refreshHours: Milestone 4. showClouds, showCoastlines, showOverlay: Milestones 3 and 5.
+        // refreshHours: Milestone 4. showClouds, showOverlay: Milestone 5.
         // batterySaver: task 6.1.
         updateStatusLine()
     }
@@ -195,7 +204,7 @@ final class AppCoordinator {
             menuBar?.setStatus(error)
         } else if let locationStatus {
             menuBar?.setStatus(locationStatus)
-        } else if let place {
+        } else if let place = effectivePlace {
             menuBar?.setStatus(place.displayName)
         } else {
             menuBar?.setStatus("Set a location in config.json")
@@ -249,9 +258,43 @@ final class AppCoordinator {
         updateStatusLine()
     }
 
+    // MARK: Sun
+
+    private var sunTask: Task<Void, Never>?
+
+    /// The sun moves about 0.25° a minute; updating once a minute is smooth enough and keeps the work out
+    /// of the render loop.
+    private func startSunTimer() {
+        updateSun()
+        sunTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                self?.updateSun()
+            }
+        }
+    }
+
+    /// Sun at the region centre now (or at the Debug Panel's time of day); Night without a region.
+    private func updateSun() {
+        guard let field = fieldSource else { return }
+        let settings = debugPanel?.settings
+        let center = region?.center
+        guard center != nil || settings?.overrideTime == true else {
+            field.sunElevation = SyntheticFieldSource.nightElevation
+            return
+        }
+        let location = center ?? Coordinate(latitude: 0, longitude: 0)
+        let date = settings?.overrideTime == true
+            ? DebugSettings.date(solarHour: settings?.solarHour ?? 12, longitude: location.longitude, day: Date())
+            : Date()
+        let sun = SolarPosition.angles(at: date, coordinate: location)
+        field.sunElevation = Float(sun.elevation)
+        field.sunAzimuth = Float(sun.azimuth)
+    }
+
     /// A new region only when the place leaves the hysteresis zone or the size, spacing or aspect changed.
     private func updateRegion() {
-        guard let place, let config = configStore?.current else { return }
+        guard let place = effectivePlace, let config = configStore?.current else { return }
         let grid = currentGrid()
         let candidate = RegionMath.makeRegion(around: place.coordinate, width: config.regionWidth,
                                               aspect: grid.width / grid.height, spacing: config.gridSpacing)
@@ -261,6 +304,7 @@ final class AppCoordinator {
         }
         region = candidate
         fieldSource?.regionCenter = SIMD2(Float(candidate.center.latitude), Float(candidate.center.longitude))
+        updateSun()
         logger.info("New region")
         DevConsole.write(String(format: "region: centre %.1f, %.1f  width %g  height %g",
                                 candidate.center.latitude, candidate.center.longitude, candidate.width, candidate.height))
@@ -301,11 +345,20 @@ final class AppCoordinator {
     private func applyDebugSettings() {
         guard let settings = debugPanel?.settings else { return }
         fieldSource?.setMood(settings.mood)
-        fieldSource?.sunElevation = settings.overrideSun ? Float(settings.sunElevation) : SyntheticFieldSource.nightElevation
+        let testPlace = settings.testLocation.coordinate.map {
+            ResolvedPlace(displayName: settings.testLocation.rawValue, coordinate: $0)
+        }
+        if testPlace != debugPlace {
+            debugPlace = testPlace
+            updateRegion()
+            updateStatusLine()
+        }
+        updateSun()
         renderContext?.particles?.isFrozen = settings.freeze
         windDebug?.isEnabled = settings.showWindField
-        DevConsole.write("debug: mood \(settings.mood.rawValue), sun \(settings.overrideSun ? "\(Int(settings.sunElevation))" : "night"), "
-            + "freeze \(settings.freeze), wind field \(settings.showWindField)")
+        DevConsole.write("debug: mood \(settings.mood.rawValue), location \(settings.testLocation.rawValue), "
+            + "time \(settings.overrideTime ? String(settings.solarHour) : "now"), freeze \(settings.freeze), "
+            + "wind field \(settings.showWindField)")
     }
 
     private func startDebugStats() {

@@ -121,7 +121,10 @@ final class WallpaperMirror {
         renderPass.colorAttachments[0].clearColor = DesktopWindowController.backgroundColour
         renderPass.colorAttachments[0].storeAction = .store
         guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPass) else { return nil }
-        context.encodeScene(into: encoder, frame: uniforms, trail: targets.trail, glow: targets.glow, includeDebug: false)
+        let display = context.displayUniforms(drawable: CGSize(width: width, height: height),
+                                              trail: CGSize(width: targets.trail.width, height: targets.trail.height))
+        context.encodeScene(into: encoder, frame: uniforms, display: display, trail: targets.trail, glow: targets.glow,
+                            includeDebug: false)
         encoder.endEncoding()
 
         guard let blit = commandBuffer.makeBlitCommandEncoder() else { return nil }

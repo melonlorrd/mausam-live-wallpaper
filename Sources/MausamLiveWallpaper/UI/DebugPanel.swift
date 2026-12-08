@@ -7,9 +7,11 @@ import SwiftUI
 @Observable
 final class DebugSettings {
     var mood = SyntheticField.defaultMood { didSet { onChange?() } }
-    /// Stands in for "time of day" until SolarPosition and a region exist (Milestone 3).
-    var overrideSun = false { didSet { onChange?() } }
-    var sunElevation = -20.0 { didSet { onChange?() } }
+    /// Time of day: local solar time (12 = sun highest) at the region centre, today.
+    var overrideTime = false { didSet { onChange?() } }
+    var solarHour = 12.0 { didSet { onChange?() } }
+    /// A test location instead of the config one; the config file is not changed.
+    var testLocation: TestLocation = .config { didSet { onChange?() } }
     var freeze = false { didSet { onChange?() } }
     var showWindField = false { didSet { onChange?() } }
 
@@ -18,6 +20,34 @@ final class DebugSettings {
     var gpuMilliseconds: Double?
 
     @ObservationIgnored var onChange: (() -> Void)?
+}
+
+extension DebugSettings {
+    /// The test locations of docs/location-and-regions.md. Hard-coded places are allowed here only (rule 6).
+    enum TestLocation: String, CaseIterable, Sendable {
+        case config = "From config", bengaluru = "Bengaluru", lisbon = "Lisbon", midPacific = "Mid-Pacific"
+        case tromso = "Tromsø", suva = "Suva, Fiji"
+
+        var coordinate: Coordinate? {
+            switch self {
+            case .config: nil
+            case .bengaluru: Coordinate(latitude: 12.97, longitude: 77.59)
+            case .lisbon: Coordinate(latitude: 38.72, longitude: -9.14)
+            case .midPacific: Coordinate(latitude: 0, longitude: -150)
+            case .tromso: Coordinate(latitude: 69.65, longitude: 18.96)
+            case .suva: Coordinate(latitude: -18.14, longitude: 178.44)
+            }
+        }
+    }
+
+    /// The moment on `day` (UTC calendar day) when local solar time at `longitude` is `solarHour`.
+    /// Solar time runs 4 minutes per degree east of Greenwich, so no time-zone data is needed.
+    nonisolated static func date(solarHour: Double, longitude: Double, day: Date) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
+        let midnight = calendar.startOfDay(for: day)
+        return midnight.addingTimeInterval((solarHour - longitude / 15) * 3600)
+    }
 }
 
 struct DebugPanelView: View {
@@ -32,12 +62,17 @@ struct DebugPanelView: View {
             }
             .pickerStyle(.segmented)
 
-            Toggle("Override sun elevation", isOn: $settings.overrideSun)
-            HStack {
-                Slider(value: $settings.sunElevation, in: -20...30, step: 1)
-                Text("\(Int(settings.sunElevation))°").monospacedDigit().frame(width: 44, alignment: .trailing)
+            Picker("Location", selection: $settings.testLocation) {
+                ForEach(DebugSettings.TestLocation.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
-            .disabled(!settings.overrideSun)
+
+            Toggle("Override time of day", isOn: $settings.overrideTime)
+            HStack {
+                Slider(value: $settings.solarHour, in: 0...24, step: 0.25)
+                Text(String(format: "%02d:%02d", Int(settings.solarHour) % 24, Int(settings.solarHour * 60) % 60))
+                    .monospacedDigit().frame(width: 52, alignment: .trailing)
+            }
+            .disabled(!settings.overrideTime)
 
             Toggle("Freeze simulation", isOn: $settings.freeze)
             Toggle("Show wind field", isOn: $settings.showWindField)

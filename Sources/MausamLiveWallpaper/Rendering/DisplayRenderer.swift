@@ -40,16 +40,16 @@ final class DisplayRenderer: NSObject, MTKViewDelegate {
               let buffer = context.queue.makeCommandBuffer() else { return }
         var frame: FrameUniforms?
         var trailUpdated = false
+        let display = targets.map { context.displayUniforms(drawable: view.drawableSize, trail: $0.trailSize) }
         if let particles = context.particles, let targets, context.isReady, particles.isFrozen, !targets.needsClear {
             // Frozen: particles stand still, so adding their segments again would only brighten the
             // trails. Keep showing the last trail and glow unchanged.
             frame = particles.uniforms
-        } else if let particles = context.particles, let targets, context.isReady {
+        } else if let particles = context.particles, let targets, let display, context.isReady {
             particles.stepIfNeeded(in: buffer, now: AppClock.now, framesPerSecond: view.preferredFramesPerSecond)
             if targets.needsClear { context.trails.encodeClear(targets, into: buffer) }
             var uniforms = particles.uniforms
             uniforms.lineWidthPixels = lineWidthPixels
-            let display = context.displayUniforms(drawable: view.drawableSize, trail: targets.trailSize)
             context.trails.encode(targets, into: buffer, frame: uniforms, display: display,
                                   particles: particles, field: context.field.textures)
             context.composite.encodeGlow(from: targets.next, into: targets, commandBuffer: buffer)
@@ -61,9 +61,9 @@ final class DisplayRenderer: NSObject, MTKViewDelegate {
             buffer.commit()  // keep the simulation step even if this display skips drawing
             return
         }
-        if let frame, let targets {
+        if let frame, let targets, let display {
             let trail = trailUpdated ? targets.next : targets.previous
-            context.encodeScene(into: encoder, frame: frame, trail: trail, glow: targets.glowA)
+            context.encodeScene(into: encoder, frame: frame, display: display, trail: trail, glow: targets.glowA)
         }
         encoder.endEncoding()
         buffer.present(drawable)

@@ -142,3 +142,38 @@ constant float3 bgBottomKeys[4] = { float3(0x0A, 0x13, 0x24), float3(0x1A, 0x1A,
 static inline float ign(float2 pixel, uint frameIndex) {
     return fract(52.9829189 * fract(dot(pixel + 5.588238 * float(frameIndex % 64u), float2(0.06711056, 0.00583715))));
 }
+
+// Land, coast and city-light tokens (docs/visual-design.md, Palette).
+constant float landTintKeys[4]  = { 1.15, 1.12, 1.10, 1.08 };
+constant float3 coastGlowKeys[4] = { float3(0x1B, 0x3A, 0x4A), float3(0x2A, 0x35, 0x50), float3(0x4A, 0x40, 0x48), float3(0x3A, 0x54, 0x68) };
+// cityLight: #FFB866 at night, x 0.6 at twilight, none from golden hour on (sRGB 0-255 before scaling).
+constant float3 cityLightKeys[4] = { float3(0xFF, 0xB8, 0x66), float3(0xFF, 0xB8, 0x66) * 0.6, float3(0.0), float3(0.0) };
+
+// A scalar palette token (no colour conversion), interpolated like paletteColour.
+static inline float paletteScalar(constant float keys[4], float elevation) {
+    if (elevation <= paletteElevations[0]) return keys[0];
+    for (int i = 0; i < 3; i++) {
+        if (elevation <= paletteElevations[i + 1]) {
+            float t = (elevation - paletteElevations[i]) / (paletteElevations[i + 1] - paletteElevations[i]);
+            return mix(keys[i], keys[i + 1], t);
+        }
+    }
+    return keys[3];
+}
+
+// Region UV to (latitude, longitude) in degrees (docs/data-model.md, Coordinate spaces).
+// Longitude may leave [-180, 180); the static-texture sampler repeats horizontally, so no wrap is needed.
+static inline float2 regionUVToLatLon(float2 regionUV, constant FrameUniforms &frame) {
+    float x = (regionUV.x - 0.5) * frame.regionSize.x;   // map degrees, east positive
+    float y = (0.5 - regionUV.y) * frame.regionSize.y;   // map degrees, north positive
+    float lat0 = frame.regionCenter.x;
+    float lon0 = frame.regionCenter.y;
+    return float2(lat0 + y, lon0 + x / cos(lat0 * M_PI_F / 180.0));
+}
+
+// Global equirectangular texture coordinates for (lat, lon) (docs/rendering.md, 5. Composite).
+static inline float2 globalTexCoord(float2 latLon) {
+    return float2((latLon.y + 180.0) / 360.0, (90.0 - latLon.x) / 180.0);
+}
+
+constexpr sampler globalSampler(s_address::repeat, t_address::clamp_to_edge, filter::linear);

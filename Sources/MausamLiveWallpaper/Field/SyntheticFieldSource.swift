@@ -63,6 +63,32 @@ final class SyntheticFieldSource {
 
     /// Sun elevation passed to shaders; the Debug Panel overrides it (task 2.6).
     var sunElevation: Float = SyntheticFieldSource.nightElevation
+    var sunAzimuth: Float = 0
+
+    /// Coastline opacity fades between 0 and 1 over `fadeSeconds` when `showCoastlines` changes (rule 12).
+    static let fadeSeconds = 1.5
+    private var coastlineFrom: Float = 1
+    private var coastlineTo: Float = 1
+    private var coastlineChange: Double = -.infinity
+
+    func setCoastlinesVisible(_ visible: Bool, at time: Double) {
+        let target: Float = visible ? 1 : 0
+        guard target != coastlineTo else { return }
+        coastlineFrom = coastlineOpacity(at: time)
+        coastlineTo = target
+        coastlineChange = time
+    }
+
+    /// At launch: the configured state without a fade.
+    func setCoastlinesVisibleImmediately(_ visible: Bool) {
+        (coastlineFrom, coastlineTo) = visible ? (1, 1) : (0, 0)
+        coastlineChange = -.infinity
+    }
+
+    func coastlineOpacity(at time: Double) -> Float {
+        let t = Float(min(max((time - coastlineChange) / Self.fadeSeconds, 0), 1))
+        return coastlineFrom + (coastlineTo - coastlineFrom) * t
+    }
     /// Centre of the current region (lat0, lon0); zero until a location is resolved.
     var regionCenter: SIMD2<Float> = .zero
 
@@ -80,7 +106,8 @@ final class SyntheticFieldSource {
             gridSize: SIMD2(Float(grid.columns), Float(grid.rows)),
             gridSpacing: Float(grid.spacing),
             trailFade: 1, particleAlpha: 0, lineWidthPixels: 0,
-            sunElevation: sunElevation, sunAzimuth: 0, cloudOpacity: 0, coastlineOpacity: 0,
+            sunElevation: sunElevation, sunAzimuth: sunAzimuth, cloudOpacity: 0,
+            coastlineOpacity: coastlineOpacity(at: time),
             particleCount: 0, frameIndex: frameIndex)
     }
 }
