@@ -12,6 +12,8 @@ final class RenderContext {
     let composite: CompositePass
     let windDebug: WindDebugPass?
     let particles: ParticleSystem?
+    /// Set while the Debug Panel is open.
+    var gpuTimer: GPUTimer?
     /// The newest trail and glow of a display, for wallpaper stills; set by the display manager.
     var latestTargets: (CGDirectDisplayID) -> (trail: MTLTexture, glow: MTLTexture)? = { _ in nil }
 

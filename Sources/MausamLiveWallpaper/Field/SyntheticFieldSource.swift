@@ -61,6 +61,9 @@ final class SyntheticFieldSource {
     /// No sun position before SolarPosition (task 3.2): the Night palette column (below -12 degrees).
     static let nightElevation: Float = -90
 
+    /// Sun elevation passed to shaders; the Debug Panel overrides it (task 2.6).
+    var sunElevation: Float = SyntheticFieldSource.nightElevation
+
     /// Uniforms for the moment `time`; cheap and allocation-free, safe to call every frame.
     /// Particle and lighting fields are filled by later passes.
     func frameUniforms(time: Double, frameIndex: UInt32) -> FrameUniforms {
@@ -75,7 +78,7 @@ final class SyntheticFieldSource {
             gridSize: SIMD2(Float(grid.columns), Float(grid.rows)),
             gridSpacing: Float(grid.spacing),
             trailFade: 1, particleAlpha: 0, lineWidthPixels: 0,
-            sunElevation: Self.nightElevation, sunAzimuth: 0, cloudOpacity: 0, coastlineOpacity: 0,
+            sunElevation: sunElevation, sunAzimuth: 0, cloudOpacity: 0, coastlineOpacity: 0,
             particleCount: 0, frameIndex: frameIndex)
     }
 }

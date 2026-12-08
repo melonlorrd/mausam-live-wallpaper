@@ -14,6 +14,8 @@ final class AppCoordinator {
     private var wallpaperMirror: WallpaperMirror?
     private var fieldSource: SyntheticFieldSource?
     private var windDebug: WindDebugPass?
+    private var debugPanel: DebugPanelController?
+    private var debugStatsTask: Task<Void, Never>?
     private var renderContext: RenderContext?
     private var isQuitting = false
     private let visibility = VisibilityMonitor()
@@ -29,7 +31,7 @@ final class AppCoordinator {
         menuBar = MenuBarController(
             onTogglePause: { [weak self] in self?.toggleUserPause() },
             onQuit: { [weak self] in self?.quit() },
-            onToggleWindDebug: dev ? { [weak self] in self?.toggleWindDebug() } : nil
+            onShowDebugPanel: dev ? { [weak self] in self?.showDebugPanel() } : nil
         )
 
         guard let resources = ResourceLocator.locate(override: resourcesOverride, executableURL: Bundle.main.executableURL)
@@ -132,11 +134,53 @@ final class AppCoordinator {
         return SyntheticField.Grid(width: 24, spacing: 1, aspect: aspect)
     }
 
-    private func toggleWindDebug() {
-        guard let windDebug else { return }
-        windDebug.isEnabled.toggle()
-        menuBar?.setWindDebug(windDebug.isEnabled)
-        DevConsole.write("wind field view \(windDebug.isEnabled ? "on" : "off")")
+    /// `--dev` Debug Panel (task 2.6). Settings apply immediately; read-outs update once a second while open.
+    private func showDebugPanel() {
+        if debugPanel == nil {
+            let panel = DebugPanelController()
+            panel.settings.onChange = { [weak self] in self?.applyDebugSettings() }
+            panel.onOpen = { [weak self] in self?.startDebugStats() }
+            panel.onClose = { [weak self] in self?.stopDebugStats() }
+            debugPanel = panel
+        }
+        debugPanel?.show()
+    }
+
+    private func applyDebugSettings() {
+        guard let settings = debugPanel?.settings else { return }
+        fieldSource?.setMood(settings.mood)
+        fieldSource?.sunElevation = settings.overrideSun ? Float(settings.sunElevation) : SyntheticFieldSource.nightElevation
+        renderContext?.particles?.isFrozen = settings.freeze
+        windDebug?.isEnabled = settings.showWindField
+        DevConsole.write("debug: mood \(settings.mood.rawValue), sun \(settings.overrideSun ? "\(Int(settings.sunElevation))" : "night"), "
+            + "freeze \(settings.freeze), wind field \(settings.showWindField)")
+    }
+
+    private func startDebugStats() {
+        guard debugStatsTask == nil else { return }
+        let timer = GPUTimer()
+        renderContext?.gpuTimer = timer
+        debugStatsTask = Task { [weak self] in
+            var previous = self?.displayManager?.frameCounts.reduce(0) { $0 + $1.frames } ?? 0
+            var previousTime = AppClock.now
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self, let settings = self.debugPanel?.settings else { return }
+                let frames = self.displayManager?.frameCounts.reduce(0) { $0 + $1.frames } ?? 0
+                let now = AppClock.now
+                // Average per display, so several displays do not add up to more than the frame rate.
+                let displays = max(self.displayManager?.frameCounts.count ?? 1, 1)
+                settings.framesPerSecond = Double(frames - previous) / Double(displays) / (now - previousTime)
+                settings.gpuMilliseconds = timer.takeAverageMilliseconds()
+                (previous, previousTime) = (frames, now)
+            }
+        }
+    }
+
+    private func stopDebugStats() {
+        debugStatsTask?.cancel()
+        debugStatsTask = nil
+        renderContext?.gpuTimer = nil
     }
 
     private func toggleUserPause() {

@@ -7,14 +7,13 @@ final class MenuBarController {
     private let pauseItem: NSMenuItem
     private let onTogglePause: () -> Void
     private let onQuit: () -> Void
-    private let onToggleWindDebug: (() -> Void)?
-    private var windDebugItem: NSMenuItem?
+    private let onShowDebugPanel: (() -> Void)?
 
-    /// `onToggleWindDebug` is given only with `--dev`; it adds a developer item until the Debug Panel (task 2.6).
-    init(onTogglePause: @escaping () -> Void, onQuit: @escaping () -> Void, onToggleWindDebug: (() -> Void)? = nil) {
+    /// `onShowDebugPanel` is given only with `--dev` (docs/app-and-settings.md, Menu bar).
+    init(onTogglePause: @escaping () -> Void, onQuit: @escaping () -> Void, onShowDebugPanel: (() -> Void)? = nil) {
         self.onTogglePause = onTogglePause
         self.onQuit = onQuit
-        self.onToggleWindDebug = onToggleWindDebug
+        self.onShowDebugPanel = onShowDebugPanel
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
             button.image = NSImage(systemSymbolName: "wind", accessibilityDescription: AppInfo.name)
@@ -28,22 +27,17 @@ final class MenuBarController {
         let menu = NSMenu()
         menu.addItem(pauseItem)
         menu.addItem(.separator())
-        if onToggleWindDebug != nil {
-            let item = NSMenuItem(title: "Show Wind Field", action: #selector(toggleWindDebug), keyEquivalent: "")
+        if onShowDebugPanel != nil {
+            let item = NSMenuItem(title: "Debug Panel...", action: #selector(showDebugPanel), keyEquivalent: "")
             item.target = self
             menu.addItem(item)
             menu.addItem(.separator())
-            windDebugItem = item
         }
         menu.addItem(quit)
         statusItem.menu = menu
     }
 
-    func setWindDebug(_ shown: Bool) {
-        windDebugItem?.state = shown ? .on : .off
-    }
-
-    @objc private func toggleWindDebug() { onToggleWindDebug?() }
+    @objc private func showDebugPanel() { onShowDebugPanel?() }
 
     /// The title toggles between "Pause" and "Resume".
     func setUserPaused(_ paused: Bool) {

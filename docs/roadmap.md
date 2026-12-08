@@ -62,7 +62,7 @@ Goal: the wind look, driven by synthetic data.
 | 5.1 | Cloud pass: three layers, flow map, lighting | Manual: Clouds drift with the wind without smearing |
 | 5.2 | Cloud shadows; city lights dimmed under clouds | Manual: Visible at day and night |
 | 5.3 | Overlay view and point forecast | Manual: Matches [visual-design.md](visual-design.md#overlay-optional-off-by-default) layout; stale state shown when offline |
-| 5.4 | Brightness check | Mean luminance < 0.25 for all moods at day and night (screenshots) |
+| 5.4 | Brightness check | Mean luminance < 0.25 for all moods at day and night (screenshots). Known before clouds (2026-12-08, D32 look): calm night 0.128, monsoon and clear night ~0.20, **windy night 0.295 (over)**, calm at +15° 0.245. Fix by darkening the palette (visual-design.md), not the particles. |
 
 ## Milestone 6: Performance and reliability
 

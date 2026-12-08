@@ -231,7 +231,9 @@ Synthetic fields (also used before any real data exists):
 - **Vortices** (`SyntheticField`): sizes and positions are fractions of the region, so the pattern is the same at any width. Anchors (−0.25, 0.10), (0.25, −0.15), (0.05, 0.30) × (W, H) from the centre; core radius 0.12, 0.10, 0.08 × W; peak speed 6, 5, 4 m/s; turn anticlockwise, clockwise, anticlockwise; each anchor drifts on a circle of 0.05, 0.05, 0.04 × W every 20, 25, 30 min. Monsoon and clear night use wind scale 1.
 - **Timeline:** a new synthetic "hour" every 60 s: hour k in `wind0/cloud0`, hour k + 1 in `wind1/cloud1`, `fieldBlend` = fraction of the minute, advanced by a timer (not the render loop). This uses the same blend path as real forecast hours.
 - **Default mood** until real data and the Debug Panel exist: calm.
-- **Developer view** (`--dev`, menu item "Show Wind Field" until the Debug Panel, task 2.6): `windDebugFragment` shows the blended wind, direction as hue and speed as brightness; outside the luminance budget.
+- **Developer view** ("Show wind field" in the Debug Panel): `windDebugFragment` shows the blended wind, direction as hue and speed as brightness; outside the luminance budget.
+
+Debug Panel as built (task 2.6, SwiftUI window from the `--dev` menu item "Debug Panel..."): mood, "Override sun elevation" (slider −20…+30°, standing in for time of day until `SolarPosition` and a region exist in Milestone 3; the test-location override also arrives then), freeze, show wind field, and frame rate and GPU time read-outs (shown in the panel until the overlay view, task 5.3). GPU time is measured only while the panel is open. Freeze skips the trail pass and keeps compositing the last trail, so the image holds exactly (stepping with `dt = 0` would keep adding the same segments and brighten the trails).
 
 ## Resource lifetime
 

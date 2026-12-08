@@ -41,7 +41,12 @@ final class DisplayRenderer: NSObject, MTKViewDelegate {
               let drawable = view.currentDrawable,
               let buffer = context.queue.makeCommandBuffer() else { return }
         var frame: FrameUniforms?
-        if let particles = context.particles, let targets, context.isReady {
+        var trailUpdated = false
+        if let particles = context.particles, let targets, context.isReady, particles.isFrozen, !targets.needsClear {
+            // Frozen: particles stand still, so adding their segments again would only brighten the
+            // trails. Keep showing the last trail and glow unchanged.
+            frame = particles.uniforms
+        } else if let particles = context.particles, let targets, context.isReady {
             particles.stepIfNeeded(in: buffer, now: AppClock.now, framesPerSecond: view.preferredFramesPerSecond)
             if targets.needsClear { context.trails.encodeClear(targets, into: buffer) }
             var uniforms = particles.uniforms
@@ -51,18 +56,21 @@ final class DisplayRenderer: NSObject, MTKViewDelegate {
                                   particles: particles, field: context.field.textures)
             context.composite.encodeGlow(from: targets.next, into: targets, commandBuffer: buffer)
             frame = uniforms
+            trailUpdated = true
         }
+        context.gpuTimer?.attach(to: buffer)
         guard let encoder = buffer.makeRenderCommandEncoder(descriptor: descriptor) else {
             buffer.commit()  // keep the simulation step even if this display skips drawing
             return
         }
         if let frame, let targets {
-            context.encodeScene(into: encoder, frame: frame, trail: targets.next, glow: targets.glowA)
+            let trail = trailUpdated ? targets.next : targets.previous
+            context.encodeScene(into: encoder, frame: frame, trail: trail, glow: targets.glowA)
         }
         encoder.endEncoding()
         buffer.present(drawable)
         buffer.commit()
-        if frame != nil { targets?.swap() }
+        if trailUpdated { targets?.swap() }
         frameCount += 1
     }
 }

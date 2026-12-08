@@ -2,7 +2,7 @@
 
 Native macOS live wallpaper rendering real wind and clouds around a configured place with Metal. Single SwiftPM executable (no `.app`), started by a user LaunchAgent, configured by `~/.config/mausam-live-wallpaper/config.json`.
 
-**State:** Milestone 1 done (2026-12-08; second display, clamshell, fast user switching are known limitations). Milestone 2: 2.1-2.5 done (structs, synthetic field, GPU particles, trails, composite); D32 sets the particle look (6,000 balanced, sparser longer streams). Next: 2.6 Debug Panel in [docs/roadmap.md](docs/roadmap.md).
+**State:** Milestone 1 done (2026-12-08; second display, clamshell, fast user switching are known limitations). Milestone 2: 2.1-2.6 done (structs, synthetic field, GPU particles, trails, composite, Debug Panel); D32 particle look. Known: windy mood exceeds the 0.25 luminance limit (to fix in 5.4). Next: 2.7 first performance check in [docs/roadmap.md](docs/roadmap.md).
 
 ## Workflow
 

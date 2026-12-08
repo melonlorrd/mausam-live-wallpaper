@@ -18,6 +18,8 @@ final class ParticleSystem {
     private var lastStep: Double?
     /// When the shaders first became ready; the scene fades in from then.
     private var readyTime: Double?
+    /// Debug Panel "Freeze simulation": steps with dt = 0, so particles and trails hold still.
+    var isFrozen = false
     private var frameIndex: UInt32 = 0
     /// Uniforms of the latest step, reused by every display's draw in the same frame.
     private(set) var uniforms: FrameUniforms
@@ -64,7 +66,7 @@ final class ParticleSystem {
         if let lastStep, now - lastStep < 0.5 / Double(max(framesPerSecond, 1)) { return }
         guard let advectPipeline, let wind0 = field.textures.wind0, let wind1 = field.textures.wind1,
               let encoder = commandBuffer.makeComputeCommandEncoder() else { return }
-        let dt = lastStep.map { ParticleMath.clampedFrameTime(now - $0) } ?? 0
+        let dt = isFrozen ? 0 : lastStep.map { ParticleMath.clampedFrameTime(now - $0) } ?? 0
         lastStep = now
         frameIndex &+= 1
         var frame = field.frameUniforms(time: now, frameIndex: frameIndex)
