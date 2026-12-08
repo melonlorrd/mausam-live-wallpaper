@@ -2,7 +2,7 @@
 
 Native macOS live wallpaper rendering real wind and clouds around a configured place with Metal. Single SwiftPM executable (no `.app`), started by a user LaunchAgent, configured by `~/.config/mausam-live-wallpaper/config.json`.
 
-**State:** tasks 1.1-1.3 done (menu bar item, desktop window per screen with placeholder gradient, DisplayManager follows screen changes; second-display hot-plug untested). Next: task 1.4 in [docs/roadmap.md](docs/roadmap.md).
+**State:** tasks 1.1-1.3 done; 1.4 done except checks that need the user present (real display sleep and lock: this Mac locks immediately; system sleep; second display). Verified 2026-12-08: Pause/Resume, simulated lock/unlock, full-screen apps pause (window-list fallback `ScreenCoverage`), Mission Control, Space switching, Show Desktop. Next: 1.5 in [docs/roadmap.md](docs/roadmap.md). Task 1.7 (wallpaper mirror, D31) added.
 
 ## Workflow
 

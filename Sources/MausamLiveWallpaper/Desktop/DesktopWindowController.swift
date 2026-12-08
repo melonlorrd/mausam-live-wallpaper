@@ -53,7 +53,16 @@ final class DesktopWindowController {
     var onOcclusionChange: (() -> Void)?
     private var pendingOcclusion: Task<Void, Never>?
 
-    var isRawOccluded: Bool { !window.occlusionState.contains(.visible) }
+    /// Set by `DisplayManager` from the window-list fallback (`ScreenCoverage`).
+    private(set) var coveredByWindows = false
+
+    var isRawOccluded: Bool { coveredByWindows || !window.occlusionState.contains(.visible) }
+
+    func setCoveredByWindows(_ covered: Bool) {
+        guard covered != coveredByWindows else { return }
+        coveredByWindows = covered
+        refreshOcclusion()
+    }
 
     /// Call from `didChangeOcclusionStateNotification`.
     func refreshOcclusion() {

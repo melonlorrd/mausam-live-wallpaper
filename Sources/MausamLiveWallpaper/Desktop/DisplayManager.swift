@@ -38,6 +38,11 @@ final class DisplayManager {
     private var observers: [NSObjectProtocol] = []
     private var renderState: RenderState = .paused(.userPaused)
     private var lastReportedAllOccluded = false
+    private var spaceObserver: NSObjectProtocol?
+    private var coverageTask: Task<Void, Never>?
+
+    /// The window-list fallback runs on Space changes and at this interval, never per frame.
+    static let coverageInterval: Duration = .seconds(2)
 
     /// Called when "every window is occluded" changes.
     var onAllWindowsOccludedChange: ((Bool) -> Void)?
@@ -59,9 +64,24 @@ final class DisplayManager {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.occlusionChanged() }
         })
+        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkWindowCoverage() }
+        }
+        coverageTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.coverageInterval)
+                self?.checkWindowCoverage()
+            }
+        }
     }
 
     func stop() {
+        coverageTask?.cancel()
+        coverageTask = nil
+        if let spaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver) }
+        spaceObserver = nil
         observers.forEach { NotificationCenter.default.removeObserver($0) }
         observers.removeAll()
         controllers.values.forEach { $0.close() }
@@ -91,6 +111,23 @@ final class DisplayManager {
             controller.refreshOcclusion()
             logger.debug("Display \(id): window occluded = \(controller.isRawOccluded)")
             DevConsole.write("display \(id): window occluded = \(controller.isRawOccluded) (effective \(controller.isOccluded))")
+        }
+    }
+
+    /// Full-screen apps leave `occlusionState` at visible, so also look for a normal window spanning each display.
+    private func checkWindowCoverage() {
+        let windows = ScreenCoverage.onScreenWindows(excludingProcess: ProcessInfo.processInfo.processIdentifier)
+        for screen in NSScreen.screens {
+            guard let id = screen.displayID, let controller = controllers[id] else { continue }
+            // Full-screen apps start below the notch and the menu bar's border; every term is read from this
+            // screen, so displays with and without a notch work. The visible-frame strip includes the border.
+            let menuBarStrip = screen.frame.maxY - screen.visibleFrame.maxY
+            let topAllowance = max(screen.safeAreaInsets.top, menuBarStrip, NSStatusBar.system.thickness)
+            let covered = ScreenCoverage.isCovered(display: CGDisplayBounds(id), topAllowance: topAllowance, windows: windows)
+            guard covered != controller.coveredByWindows else { continue }
+            logger.debug("Display \(id): covered by a window = \(covered)")
+            DevConsole.write("display \(id): covered by a window = \(covered)")
+            controller.setCoveredByWindows(covered)
         }
     }
 

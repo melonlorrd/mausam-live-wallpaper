@@ -27,11 +27,11 @@ If testing shows icons drawn **under** our window, try `CGWindowLevelForKey(.des
 - [ ] Desktop icons visible and clickable; icons hidden (`defaults write com.apple.finder CreateDesktop false; killall Finder`, revert with `true`).
 - [ ] Finder: selecting icons, rubber-band selection, right-click menu, drag-and-drop to the desktop.
 - [ ] Sonoma+ "Click wallpaper to reveal desktop" (System Settings → Desktop & Dock), both "Always" and "Only in Stage Manager".
-- [ ] Spaces: switching, adding and removing; the window appears on every Space.
-- [ ] Mission Control and App Exposé.
+- [ ] Spaces: switching, adding and removing; the window appears on every Space. (Switching passes; adding/removing untested. Other Spaces' Mission Control thumbnails need the wallpaper mirror, D31.)
+- [ ] Mission Control and App Exposé. (Mission Control passes and keeps rendering; App Exposé untested.)
 - [ ] Stage Manager on and off.
-- [ ] Full-screen apps (wallpaper not visible there; rendering should stop).
-- [ ] Show Desktop (F11 or trackpad spread).
+- [x] Full-screen apps (wallpaper not visible there; rendering should stop). Needs the fallback below.
+- [x] Show Desktop (F11 or trackpad spread).
 - [ ] Adding and removing displays, changing resolution and scale, clamshell mode.
 - [ ] Sleep/wake, display sleep (`pmset displaysleepnow`), screen lock (Ctrl-Cmd-Q), fast user switching.
 - [ ] Quit leaves no stray windows and the LaunchAgent does not restart it; `scripts/restart.sh` starts it again.
@@ -59,7 +59,9 @@ With multiple displays, pause only the views whose windows are occluded; the sim
 
 "Partially covered" is not tracked.
 
-**Early check:** confirm in Milestone 1 that `occlusionState` changes for desktop-level windows when a normal window covers the screen. If it does not, record that in [overview.md](overview.md) and use this fallback, evaluated on `NSWorkspace.activeSpaceDidChangeNotification` and every 2 s (never per frame): `CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID)`, and treat the display as covered if any window at layer 0 has bounds containing the whole display frame.
+**Early check result (2026-12-08, macOS 27.2, notched MacBook Pro):** `occlusionState` is unreliable for full-screen apps: sometimes it stays `.visible` on a full-screen Space, because the app's window starts below the notch (y = 33 pt, notch 32 pt) and macOS's own full-screen backdrop window is not counted. A zoomed window never covers the menu bar and Dock strips, so it correctly keeps rendering.
+
+**Fallback (always on, `ScreenCoverage`):** evaluated on `NSWorkspace.activeSpaceDidChangeNotification` and every 2 s (never per frame). `CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements])`, own process excluded; a display is covered if any window at layer 0 with alpha > 0 contains `CGDisplayBounds` minus a top strip of `max(safeAreaInsets.top, frame.maxY - visibleFrame.maxY, NSStatusBar.system.thickness)`, all read per screen at runtime (no per-model constants; notch-less displays get `safeAreaInsets.top = 0`). Covered = `ScreenCoverage` or not `.visible`; the D30 grace applies to both. Known effect: with the Dock hidden, a zoomed window counts as covered (only the translucent menu bar strip would show the paused frame). Untested: notch-less displays (iMac, external), auto-hidden menu bar on a notched display (strip may be 0, leaving only the notch inset).
 
 ## System wallpaper
 
