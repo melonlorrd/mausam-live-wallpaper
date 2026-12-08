@@ -17,11 +17,11 @@ Everything per frame runs on the GPU. Particle state never travels between CPU a
 
 ## Per-frame order
 
-The coordinator drives one `Renderer.tick(time:)` per frame from the primary display's `MTKView` delegate. Other displays' views have `isPaused = true` and are drawn explicitly from the same tick (`view.draw()`), so the simulation steps exactly once per frame.
+Every display's `MTKView` draws on its own; the **first display to draw in a frame steps the simulation** (`ParticleSystem.stepIfNeeded`: calls closer than half a frame apart share one step), so it steps exactly once per frame. All displays and the wallpaper mirror share **one command queue**, so that step runs before any later display reads the particles. (Decided 2026-12-08 instead of driving from the primary display: occluded displays pause individually, and a covered primary would otherwise stop the simulation on a visible secondary.) Uniforms go in with `setBytes` per encoder (88 bytes, no buffer or semaphore needed).
 
 ```text
-1. Update uniforms (one small buffer, triple-buffered, guarded by a DispatchSemaphore(3)).
-2. Compute: advect particles A → B (once).
+1. Update uniforms (`setBytes`; see above).
+2. Compute: advect particles A → B (once per frame, by the first display to draw).
 For each display:
 3. Trail pass:  trailPrev × fade → trailNext; then draw particle segments into trailNext.
 4. Cloud pass:  render clouds into the cloud texture.

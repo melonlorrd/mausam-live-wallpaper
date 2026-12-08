@@ -39,21 +39,17 @@ final class GradientPass {
     }
 }
 
-/// Per-display delegate drawing the gradient, or only the clear colour before shaders are ready.
+/// Per-display delegate: steps the shared simulation if no other display has this frame, then draws
+/// the scene (only the clear colour before shaders are ready).
 @MainActor
 final class PlaceholderGradientRenderer: NSObject, MTKViewDelegate {
-    private let commandQueue: MTLCommandQueue
-    private let pass: GradientPass
-    private let windDebug: WindDebugPass?
+    private let context: RenderContext
 
     /// Frames drawn so far; read by the `--dev` frame log to verify that pausing stops rendering.
     private(set) var frameCount = 0
 
-    init?(device: MTLDevice, pass: GradientPass, windDebug: WindDebugPass?) {
-        guard let queue = device.makeCommandQueue() else { return nil }
-        commandQueue = queue
-        self.pass = pass
-        self.windDebug = windDebug
+    init(context: RenderContext) {
+        self.context = context
         super.init()
     }
 
@@ -62,11 +58,13 @@ final class PlaceholderGradientRenderer: NSObject, MTKViewDelegate {
     func draw(in view: MTKView) {
         guard let descriptor = view.currentRenderPassDescriptor,
               let drawable = view.currentDrawable,
-              let buffer = commandQueue.makeCommandBuffer(),
-              let encoder = buffer.makeRenderCommandEncoder(descriptor: descriptor) else { return }
-        if windDebug?.encode(into: encoder, frameIndex: UInt32(truncatingIfNeeded: frameCount)) != true {
-            pass.encode(into: encoder)
+              let buffer = context.queue.makeCommandBuffer() else { return }
+        context.particles?.stepIfNeeded(in: buffer, now: AppClock.now, framesPerSecond: view.preferredFramesPerSecond)
+        guard let encoder = buffer.makeRenderCommandEncoder(descriptor: descriptor) else {
+            buffer.commit()  // keep the simulation step even if this display skips drawing
+            return
         }
+        context.encodeScene(into: encoder, frameIndex: UInt32(truncatingIfNeeded: frameCount))
         encoder.endEncoding()
         buffer.present(drawable)
         buffer.commit()

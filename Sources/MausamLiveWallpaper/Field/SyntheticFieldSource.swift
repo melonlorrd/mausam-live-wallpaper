@@ -66,7 +66,7 @@ final class SyntheticFieldSource {
         let blend: Float = hour.start == uploadedHour ? hour.blend : 1
         return FrameUniforms(
             time: Float(time), dt: 0, fieldBlend: blend, sceneFade: 1,
-            velocityScale: .zero,
+            velocityScale: ParticleMath.velocityScale(regionWidth: grid.width, regionHeight: grid.height),
             regionSize: SIMD2(Float(grid.width), Float(grid.height)),
             regionCenter: .zero,
             gridSize: SIMD2(Float(grid.columns), Float(grid.rows)),

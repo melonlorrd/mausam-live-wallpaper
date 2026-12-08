@@ -33,9 +33,7 @@ extension NSScreen {
 @MainActor
 final class DisplayManager {
     private let logger = Logger(subsystem: AppInfo.loggerSubsystem, category: "desktop")
-    private let device: MTLDevice
-    private let gradientPass: GradientPass
-    private let windDebug: WindDebugPass?
+    private let context: RenderContext
     private var controllers: [CGDirectDisplayID: DesktopWindowController] = [:]
     private var observers: [NSObjectProtocol] = []
     private var renderState: RenderState = .paused(.userPaused)
@@ -51,10 +49,8 @@ final class DisplayManager {
     /// Called after windows were added, removed or resized for a screen change.
     var onScreensChanged: (() -> Void)?
 
-    init(device: MTLDevice, gradientPass: GradientPass, windDebug: WindDebugPass?) {
-        self.device = device
-        self.gradientPass = gradientPass
-        self.windDebug = windDebug
+    init(context: RenderContext) {
+        self.context = context
     }
 
     func start() {
@@ -172,9 +168,8 @@ final class DisplayManager {
             if let screen = screensByID[id] { controllers[id]?.updateFrame(to: screen) }
         }
         for id in diff.added {
-            if let screen = screensByID[id],
-               let controller = DesktopWindowController(
-                   screen: screen, device: device, gradientPass: gradientPass, windDebug: windDebug) {
+            if let screen = screensByID[id] {
+                let controller = DesktopWindowController(screen: screen, context: context)
                 controllers[id] = controller
                 controller.onOcclusionChange = { [weak self] in self?.effectiveOcclusionChanged() }
                 applyState(to: controller)

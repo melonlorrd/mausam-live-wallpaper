@@ -15,6 +15,7 @@ final class AppCoordinator {
     private var wallpaperMirror: WallpaperMirror?
     private var fieldSource: SyntheticFieldSource?
     private var windDebug: WindDebugPass?
+    private var renderContext: RenderContext?
     private var isQuitting = false
     private let visibility = VisibilityMonitor()
     private var userPaused = false
@@ -41,17 +42,21 @@ final class AppCoordinator {
         logger.info("Resources at \(resources.path, privacy: .public)")
         DevConsole.write("resources at \(resources.path)")
 
-        if let device = MTLCreateSystemDefaultDevice() {
+        if let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() {
             let pass = GradientPass(device: device, pixelFormat: DesktopWindowController.pixelFormat)
             gradientPass = pass
             let field = SyntheticFieldSource(textures: FieldTextures(device: device), grid: Self.currentGrid())
             fieldSource = field
             field.start()
             if dev { windDebug = WindDebugPass(device: device, pixelFormat: DesktopWindowController.pixelFormat, field: field) }
+            // Config default quality until ConfigStore (task 3.3); power adaptation is task 6.1.
+            let particles = ParticleSystem(device: device, queue: queue, field: field, quality: .balanced)
+            let context = RenderContext(device: device, queue: queue, gradient: pass, windDebug: windDebug, particles: particles)
+            renderContext = context
             loadShaders(device: device, directory: resources.appendingPathComponent("Shaders", isDirectory: true))
-            let manager = DisplayManager(device: device, gradientPass: pass, windDebug: windDebug)
+            let manager = DisplayManager(context: context)
             manager.onAllWindowsOccludedChange = { [visibility] in visibility.setAllWindowsOccluded($0) }
-            let mirror = WallpaperMirror(device: device, pass: pass)
+            let mirror = WallpaperMirror(context: context)
             wallpaperMirror = mirror
             manager.onScreensChanged = { [weak self] in
                 self?.fieldSource?.setGrid(Self.currentGrid())
@@ -61,12 +66,12 @@ final class AppCoordinator {
                 manager?.apply(state)
                 if !state.isRunning { self?.mirrorWallpaper(reason: "paused") }
             }
-            mirror?.startTimer { [visibility] in visibility.state.isRunning }
+            mirror.startTimer { [visibility] in visibility.state.isRunning }
             manager.start()
             manager.apply(visibility.state)
             displayManager = manager
         } else {
-            logger.error("No Metal device available; no wallpaper windows created")
+            logger.error("No Metal device or command queue available; no wallpaper windows created")
         }
         visibility.start()
         if dev { startFrameLog() }
@@ -83,6 +88,7 @@ final class AppCoordinator {
                 try await library.loadAll()
                 try gradientPass?.rebuild(from: library)
                 try windDebug?.rebuild(from: library)
+                try renderContext?.particles?.rebuild(from: library, pixelFormat: DesktopWindowController.pixelFormat)
                 mirrorWallpaper(reason: "launch")
             } catch {
                 logger.error("Shader compilation failed: \(String(describing: error), privacy: .public)")
@@ -98,6 +104,7 @@ final class AppCoordinator {
         do {
             try gradientPass?.rebuild(from: library)
             try windDebug?.rebuild(from: library)
+            try renderContext?.particles?.rebuild(from: library, pixelFormat: DesktopWindowController.pixelFormat)
         } catch {
             logger.error("Pipeline rebuild failed, keeping previous: \(String(describing: error), privacy: .public)")
             DevConsole.write("pipeline rebuild failed, keeping previous: \(error)")

@@ -76,3 +76,14 @@ static inline float2 sampleWind(texture2d<float> wind0, texture2d<float> wind1, 
     float2 tc = gridTexCoord(regionUV, frame);
     return mix(wind0.sample(gridSampler, tc).xy, wind1.sample(gridSampler, tc).xy, frame.fieldBlend);
 }
+
+// Standard 32-bit PCG hash (docs/rendering.md); ParticleMath.pcgHash is the Swift twin.
+static inline uint pcgHash(uint v) {
+    uint state = v * 747796405u + 2891336453u;
+    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+
+static inline float rand01(uint x) {
+    return float(x) / 4294967295.0;
+}

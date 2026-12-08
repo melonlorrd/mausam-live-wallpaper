@@ -12,9 +12,7 @@ final class WallpaperMirror {
     static let interval: Duration = .seconds(300)
 
     private let logger = Logger(subsystem: AppInfo.loggerSubsystem, category: "wallpaper")
-    private let device: MTLDevice
-    private let pass: GradientPass
-    private let commandQueue: MTLCommandQueue
+    private let context: RenderContext
     private let stillsFolder = AppPaths.cacheDirectory.appendingPathComponent(WallpaperMirrorRules.stillsFolderName, isDirectory: true)
     /// Last still per display: its pixel size and signature. A new size always gets a new still.
     private var lastStills: [CGDirectDisplayID: (width: Int, height: Int, signature: [UInt8])] = [:]
@@ -22,11 +20,8 @@ final class WallpaperMirror {
     private var isPending = false
     private var timer: Task<Void, Never>?
 
-    init?(device: MTLDevice, pass: GradientPass) {
-        guard let queue = device.makeCommandQueue() else { return nil }
-        self.device = device
-        self.pass = pass
-        commandQueue = queue
+    init(context: RenderContext) {
+        self.context = context
     }
 
     /// Mirrors every `interval` while `isRendering` says the wallpaper is live.
@@ -47,7 +42,7 @@ final class WallpaperMirror {
 
     /// Requests during a run are merged into one more run afterwards.
     func mirror(reason: String) async {
-        guard pass.pipeline != nil else { return }
+        guard context.gradient.pipeline != nil else { return }
         if isMirroring {
             isPending = true
             return
@@ -112,9 +107,9 @@ final class WallpaperMirror {
         descriptor.usage = .renderTarget
         descriptor.storageMode = .private
         let bytesPerRow = width * 4
-        guard let texture = device.makeTexture(descriptor: descriptor),
-              let readback = device.makeBuffer(length: bytesPerRow * height, options: .storageModeShared),
-              let commandBuffer = commandQueue.makeCommandBuffer() else { return nil }
+        guard let texture = context.device.makeTexture(descriptor: descriptor),
+              let readback = context.device.makeBuffer(length: bytesPerRow * height, options: .storageModeShared),
+              let commandBuffer = context.queue.makeCommandBuffer() else { return nil }
 
         let renderPass = MTLRenderPassDescriptor()
         renderPass.colorAttachments[0].texture = texture
@@ -122,7 +117,7 @@ final class WallpaperMirror {
         renderPass.colorAttachments[0].clearColor = DesktopWindowController.backgroundColour
         renderPass.colorAttachments[0].storeAction = .store
         guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPass) else { return nil }
-        pass.encode(into: encoder)
+        context.encodeScene(into: encoder, frameIndex: 0, includeDebug: false)
         encoder.endEncoding()
 
         guard let blit = commandBuffer.makeBlitCommandEncoder() else { return nil }
