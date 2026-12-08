@@ -20,7 +20,7 @@ final class DesktopWindowController {
     /// Colour space of the drawn values; wallpaper stills are tagged with the same one so they match (D31).
     static let colorSpaceName = CGColorSpace.sRGB
 
-    init?(screen: NSScreen, device: MTLDevice, gradientPass: GradientPass) {
+    init?(screen: NSScreen, device: MTLDevice, gradientPass: GradientPass, windDebug: WindDebugPass?) {
         let metalView = MTKView(frame: CGRect(origin: .zero, size: screen.frame.size), device: device)
         metalView.colorPixelFormat = Self.pixelFormat
         metalView.clearColor = Self.backgroundColour
@@ -31,7 +31,7 @@ final class DesktopWindowController {
         metalView.preferredFramesPerSecond = 30
         metalView.isPaused = true  // DisplayManager starts it according to RenderState
 
-        guard let renderer = PlaceholderGradientRenderer(device: device, pass: gradientPass) else {
+        guard let renderer = PlaceholderGradientRenderer(device: device, pass: gradientPass, windDebug: windDebug) else {
             return nil
         }
         metalView.delegate = renderer

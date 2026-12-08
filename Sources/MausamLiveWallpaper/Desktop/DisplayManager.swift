@@ -35,6 +35,7 @@ final class DisplayManager {
     private let logger = Logger(subsystem: AppInfo.loggerSubsystem, category: "desktop")
     private let device: MTLDevice
     private let gradientPass: GradientPass
+    private let windDebug: WindDebugPass?
     private var controllers: [CGDirectDisplayID: DesktopWindowController] = [:]
     private var observers: [NSObjectProtocol] = []
     private var renderState: RenderState = .paused(.userPaused)
@@ -50,9 +51,10 @@ final class DisplayManager {
     /// Called after windows were added, removed or resized for a screen change.
     var onScreensChanged: (() -> Void)?
 
-    init(device: MTLDevice, gradientPass: GradientPass) {
+    init(device: MTLDevice, gradientPass: GradientPass, windDebug: WindDebugPass?) {
         self.device = device
         self.gradientPass = gradientPass
+        self.windDebug = windDebug
     }
 
     func start() {
@@ -171,7 +173,8 @@ final class DisplayManager {
         }
         for id in diff.added {
             if let screen = screensByID[id],
-               let controller = DesktopWindowController(screen: screen, device: device, gradientPass: gradientPass) {
+               let controller = DesktopWindowController(
+                   screen: screen, device: device, gradientPass: gradientPass, windDebug: windDebug) {
                 controllers[id] = controller
                 controller.onOcclusionChange = { [weak self] in self?.effectiveOcclusionChanged() }
                 applyState(to: controller)

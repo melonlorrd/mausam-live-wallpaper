@@ -225,6 +225,10 @@ Synthetic fields (also used before any real data exists):
 
 - **Wind:** sum of 3 Rankine-like vortices drifting slowly, plus a uniform 3 m/s westerly. Calm scales the result by 0.4, windy by 2.0.
 - **Clouds:** calm/clear night = 0.1 everywhere; monsoon = low 0.9, mid 0.7, high 0.5; windy = 0.4 each.
+- **Vortices** (`SyntheticField`): sizes and positions are fractions of the region, so the pattern is the same at any width. Anchors (−0.25, 0.10), (0.25, −0.15), (0.05, 0.30) × (W, H) from the centre; core radius 0.12, 0.10, 0.08 × W; peak speed 6, 5, 4 m/s; turn anticlockwise, clockwise, anticlockwise; each anchor drifts on a circle of 0.05, 0.05, 0.04 × W every 20, 25, 30 min. Monsoon and clear night use wind scale 1.
+- **Timeline:** a new synthetic "hour" every 60 s: hour k in `wind0/cloud0`, hour k + 1 in `wind1/cloud1`, `fieldBlend` = fraction of the minute, advanced by a timer (not the render loop). This uses the same blend path as real forecast hours.
+- **Default mood** until real data and the Debug Panel exist: calm.
+- **Developer view** (`--dev`, menu item "Show Wind Field" until the Debug Panel, task 2.6): `windDebugFragment` shows the blended wind, direction as hue and speed as brightness; outside the luminance budget.
 
 ## Resource lifetime
 

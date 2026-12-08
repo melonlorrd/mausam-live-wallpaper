@@ -8,8 +8,6 @@ import os
 final class GradientPass {
     private let device: MTLDevice
     private let pixelFormat: MTLPixelFormat
-    /// One clock for every display and for wallpaper snapshots, so they show the same moment.
-    private let startTime = CACurrentMediaTime()
     /// Nil until shaders are compiled; views clear to the background colour meanwhile.
     private(set) var pipeline: MTLRenderPipelineState?
 
@@ -34,7 +32,7 @@ final class GradientPass {
     /// Draws the gradient for the current moment; does nothing until the pipeline exists.
     func encode(into encoder: MTLRenderCommandEncoder) {
         guard let pipeline else { return }
-        var time = Float(CACurrentMediaTime() - startTime)
+        var time = Float(AppClock.now)
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentBytes(&time, length: MemoryLayout<Float>.size, index: 0)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
@@ -46,14 +44,16 @@ final class GradientPass {
 final class PlaceholderGradientRenderer: NSObject, MTKViewDelegate {
     private let commandQueue: MTLCommandQueue
     private let pass: GradientPass
+    private let windDebug: WindDebugPass?
 
     /// Frames drawn so far; read by the `--dev` frame log to verify that pausing stops rendering.
     private(set) var frameCount = 0
 
-    init?(device: MTLDevice, pass: GradientPass) {
+    init?(device: MTLDevice, pass: GradientPass, windDebug: WindDebugPass?) {
         guard let queue = device.makeCommandQueue() else { return nil }
         commandQueue = queue
         self.pass = pass
+        self.windDebug = windDebug
         super.init()
     }
 
@@ -64,7 +64,9 @@ final class PlaceholderGradientRenderer: NSObject, MTKViewDelegate {
               let drawable = view.currentDrawable,
               let buffer = commandQueue.makeCommandBuffer(),
               let encoder = buffer.makeRenderCommandEncoder(descriptor: descriptor) else { return }
-        pass.encode(into: encoder)
+        if windDebug?.encode(into: encoder, frameIndex: UInt32(truncatingIfNeeded: frameCount)) != true {
+            pass.encode(into: encoder)
+        }
         encoder.endEncoding()
         buffer.present(drawable)
         buffer.commit()

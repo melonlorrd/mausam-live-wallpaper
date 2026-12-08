@@ -61,3 +61,18 @@ struct DisplayUniforms {         // 24 bytes
     float2 drawableSize;         // pixels
     float2 trailSize;            // pixels
 };
+
+// Region UV (0,0 = north-west corner) to grid texture coordinates; texel centres sit on grid points,
+// with one margin cell on every side (docs/location-and-regions.md, Sampling the grid from region UV).
+static inline float2 gridTexCoord(float2 regionUV, constant FrameUniforms &frame) {
+    return (regionUV * frame.regionSize / frame.gridSpacing + 1.5) / frame.gridSize;
+}
+
+constexpr sampler gridSampler(address::clamp_to_edge, filter::linear);
+
+// Wind in m/s (u east, v north), blended between the two field hours.
+static inline float2 sampleWind(texture2d<float> wind0, texture2d<float> wind1, float2 regionUV,
+                                constant FrameUniforms &frame) {
+    float2 tc = gridTexCoord(regionUV, frame);
+    return mix(wind0.sample(gridSampler, tc).xy, wind1.sample(gridSampler, tc).xy, frame.fieldBlend);
+}

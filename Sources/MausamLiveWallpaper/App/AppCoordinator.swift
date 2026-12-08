@@ -13,6 +13,8 @@ final class AppCoordinator {
     private var shaderLibrary: ShaderLibrary?
     private var gradientPass: GradientPass?
     private var wallpaperMirror: WallpaperMirror?
+    private var fieldSource: SyntheticFieldSource?
+    private var windDebug: WindDebugPass?
     private var isQuitting = false
     private let visibility = VisibilityMonitor()
     private var userPaused = false
@@ -26,7 +28,8 @@ final class AppCoordinator {
     func start() {
         menuBar = MenuBarController(
             onTogglePause: { [weak self] in self?.toggleUserPause() },
-            onQuit: { [weak self] in self?.quit() }
+            onQuit: { [weak self] in self?.quit() },
+            onToggleWindDebug: dev ? { [weak self] in self?.toggleWindDebug() } : nil
         )
 
         guard let resources = ResourceLocator.locate(override: resourcesOverride, executableURL: Bundle.main.executableURL)
@@ -41,12 +44,19 @@ final class AppCoordinator {
         if let device = MTLCreateSystemDefaultDevice() {
             let pass = GradientPass(device: device, pixelFormat: DesktopWindowController.pixelFormat)
             gradientPass = pass
+            let field = SyntheticFieldSource(textures: FieldTextures(device: device), grid: Self.currentGrid())
+            fieldSource = field
+            field.start()
+            if dev { windDebug = WindDebugPass(device: device, pixelFormat: DesktopWindowController.pixelFormat, field: field) }
             loadShaders(device: device, directory: resources.appendingPathComponent("Shaders", isDirectory: true))
-            let manager = DisplayManager(device: device, gradientPass: pass)
+            let manager = DisplayManager(device: device, gradientPass: pass, windDebug: windDebug)
             manager.onAllWindowsOccludedChange = { [visibility] in visibility.setAllWindowsOccluded($0) }
             let mirror = WallpaperMirror(device: device, pass: pass)
             wallpaperMirror = mirror
-            manager.onScreensChanged = { [weak self] in self?.mirrorWallpaper(reason: "displays changed") }
+            manager.onScreensChanged = { [weak self] in
+                self?.fieldSource?.setGrid(Self.currentGrid())
+                self?.mirrorWallpaper(reason: "displays changed")
+            }
             visibility.onChange = { [weak self, weak manager] state in
                 manager?.apply(state)
                 if !state.isRunning { self?.mirrorWallpaper(reason: "paused") }
@@ -72,6 +82,7 @@ final class AppCoordinator {
             do {
                 try await library.loadAll()
                 try gradientPass?.rebuild(from: library)
+                try windDebug?.rebuild(from: library)
                 mirrorWallpaper(reason: "launch")
             } catch {
                 logger.error("Shader compilation failed: \(String(describing: error), privacy: .public)")
@@ -86,6 +97,7 @@ final class AppCoordinator {
         guard let library = shaderLibrary else { return }
         do {
             try gradientPass?.rebuild(from: library)
+            try windDebug?.rebuild(from: library)
         } catch {
             logger.error("Pipeline rebuild failed, keeping previous: \(String(describing: error), privacy: .public)")
             DevConsole.write("pipeline rebuild failed, keeping previous: \(error)")
@@ -96,6 +108,21 @@ final class AppCoordinator {
     private func mirrorWallpaper(reason: String) {
         guard let mirror = wallpaperMirror else { return }
         Task { await mirror.mirror(reason: reason) }
+    }
+
+    /// Region grid before Milestone 3: config defaults (regionWidth 24, gridSpacing 1, docs/app-and-settings.md)
+    /// and the primary display's aspect (D12), read at runtime.
+    private static func currentGrid() -> SyntheticField.Grid {
+        let frame = NSScreen.screens.first?.frame ?? .zero
+        let aspect = frame.height > 0 ? Double(frame.width / frame.height) : 16.0 / 10.0
+        return SyntheticField.Grid(width: 24, spacing: 1, aspect: aspect)
+    }
+
+    private func toggleWindDebug() {
+        guard let windDebug else { return }
+        windDebug.isEnabled.toggle()
+        menuBar?.setWindDebug(windDebug.isEnabled)
+        DevConsole.write("wind field view \(windDebug.isEnabled ? "on" : "off")")
     }
 
     private func toggleUserPause() {
@@ -130,6 +157,7 @@ final class AppCoordinator {
         shaderLibrary?.stopWatching()
         visibility.stop()
         wallpaperMirror?.stop()
+        fieldSource?.stop()
         Task {
             await wallpaperMirror?.mirror(reason: "quit")
             displayManager?.stop()
