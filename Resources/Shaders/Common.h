@@ -22,3 +22,42 @@ static inline FullScreenVertex fullScreenTriangle(uint vid) {
     out.uv = float2(p.x, 1.0 - p.y);
     return out;
 }
+
+// Shared structs (docs/rendering.md, Shared structs). Mirrored in Rendering/ShaderTypes.swift;
+// ShaderTypesLayoutTests compares sizes and offsets on both sides.
+
+struct Particle {          // 32 bytes
+    float2 position;       // region UV
+    float2 previous;       // region UV, last frame
+    float  age;            // seconds
+    float  lifetime;       // seconds
+    uint   seed;
+    float  _pad;
+};
+
+struct FrameUniforms {           // 88 bytes
+    float  time;                 // seconds since app start
+    float  dt;                   // seconds
+    float  fieldBlend;           // FieldFrame.blend
+    float  sceneFade;            // 0..1, region-change and startup fade
+    float2 velocityScale;        // (1/(m·W), -1/(m·H)) · visualTimeScale; m = metersPerDegree
+    float2 regionSize;           // (W, H) map degrees
+    float2 regionCenter;         // (lat0, lon0) degrees
+    float2 gridSize;             // (columns, rows)
+    float  gridSpacing;          // s
+    float  trailFade;            // per-frame multiplier
+    float  particleAlpha;
+    float  lineWidthPixels;      // in trail texture pixels
+    float  sunElevation;         // degrees
+    float  sunAzimuth;           // degrees
+    float  cloudOpacity;         // 0 when clouds are off
+    float  coastlineOpacity;     // 0 when coastlines are off
+    uint   particleCount;
+    uint   frameIndex;
+};
+
+struct DisplayUniforms {         // 24 bytes
+    float2 regionUVScale;        // aspect-fill scale, data-model.md
+    float2 drawableSize;         // pixels
+    float2 trailSize;            // pixels
+};
