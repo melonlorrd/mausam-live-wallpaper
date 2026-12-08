@@ -21,7 +21,7 @@ It is a single small program with a menu bar icon. It runs quietly on the GPU an
 - Swift 6 toolchain (Xcode 16 Command Line Tools or Xcode 16)
 - Apple silicon recommended
 
-## Install (once available)
+## Install
 
 ```bash
 git clone <repo> mausam-live-wallpaper && cd mausam-live-wallpaper
