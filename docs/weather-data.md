@@ -52,6 +52,7 @@ Rules:
 - Any value may be `null`. Replace a null with the average of non-null neighbours in the same hour (4-neighbourhood); if none, use 0.
 - Convert: cloud cover ÷ 100; wind with `WindMath.components`.
 - An HTTP error body looks like `{"error": true, "reason": "..."}`. Log `reason`.
+- As built (task 4.2, 2026-12-09): ephemeral session (no cookies, no URL cache), User-Agent `mausam-live-wallpaper/<version>`, longitudes normalised to [-180, 180) in requests. Wind is converted to u/v before null filling, so directions are never averaged; null filling reads only original values, so its result does not depend on scan order. Fixtures recorded once from the real API (2026-12-09): `forecast-single`, `forecast-grid` (2 × 2 around 12–13 °N, 77–78 °E), `forecast-grid-nulls` (derived, nulls at known places), `forecast-error`, `forecast-point`.
 
 ## Point request
 
