@@ -155,6 +155,8 @@ Runs only when the forecast changes or `index0` changes. Creates/updates:
 
 Also computed here, for the overlay fallback when no point forecast exists: the wind at the grid point nearest the region centre.
 
+As built (task 4.5, 2026-12-09): `FieldBuilder.hour` slices one forecast hour into the texture layout; `FieldSource` (formerly `SyntheticFieldSource`) shows the forecast when there is one, uploads hours `index0`/`index1`, and a timer uploads the next pair at each forecast hour (once stale, it checks every minute). `fieldBlend` = (now − t0) / (t1 − t0) from the wall clock each frame, held at 1 until the next pair is uploaded. Region size, grid size and spacing in the uniforms come from the forecast's grid. A Debug Panel mood replaces the forecast with the synthetic field ("Live" shows the forecast); `--dev` "Forecast clock" shifts the wall clock (e.g. to 10 s before the next hour). The overlay fallback wind arrives with the overlay (5.3). Verified on hardware: real wind around southern India from the cache, faded in over the synthetic sky; across a forecast-hour boundary the wind view changed by at most 1/255 per frame.
+
 ## Alternative sources
 
 Not built in v1 (D26); keep `WeatherProvider` general. Plan B is NOAA GFS 0.25° via the NOMADS grib filter (`UGRD`/`VGRD` 10 m, `LCDC`/`MCDC`/`HCDC`, `PRATE`), which needs a GRIB2 decoder (templates 5.0, 5.2, 5.3) but has no per-point budget.

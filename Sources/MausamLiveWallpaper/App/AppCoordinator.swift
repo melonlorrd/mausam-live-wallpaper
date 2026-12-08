@@ -13,7 +13,7 @@ final class AppCoordinator {
     private var displayManager: DisplayManager?
     private var shaderLibrary: ShaderLibrary?
     private var wallpaperMirror: WallpaperMirror?
-    private var fieldSource: SyntheticFieldSource?
+    private var fieldSource: FieldSource?
     private var windDebug: WindDebugPass?
     private var debugPanel: DebugPanelController?
     private var debugStatsTask: Task<Void, Never>?
@@ -83,7 +83,7 @@ final class AppCoordinator {
 
         if let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
            let statics = StaticTextures(device: device, resources: resources) {
-            let field = SyntheticFieldSource(textures: FieldTextures(device: device), grid: currentGrid())
+            let field = FieldSource(textures: FieldTextures(device: device), grid: currentGrid())
             fieldSource = field
             field.setCoastlinesVisibleImmediately(store.current.showCoastlines)
             field.start()
@@ -285,9 +285,10 @@ final class AppCoordinator {
 
     // MARK: Weather
 
-    /// (Re)starts the fetch loop for the current region; the scheduler only restarts when something changed.
+    /// (Re)starts the fetch loop for the region being shown or, during a change, the one being moved to; the
+    /// scheduler only restarts when something changed.
     private func startWeather() {
-        guard let region, let config = configStore?.current else { return }
+        guard let region = targetRegion ?? region, let config = configStore?.current else { return }
         let plan = budgetPlan()
         let point = config.showOverlay ? effectivePlace.map { RegionMath.snap($0.coordinate, spacing: plan.spacing) } : nil
         weather.start(.init(region: region, refreshInterval: plan.refreshHours * 3600, pointCoordinate: point))
@@ -321,10 +322,23 @@ final class AppCoordinator {
         networkMonitor.start(queue: DispatchQueue(label: "\(AppInfo.loggerSubsystem).network"))
     }
 
-    /// A field for the current region. Drawing it is task 4.5 (FieldBuilder); until then it is kept and logged.
+    /// A forecast from the cache or a fetch (docs/location-and-regions.md, Region change sequence).
     private func receive(_ field: FieldForecast) {
         latestField = field
         updateStatusLine()
+        let fieldRegion = field.grid.region
+        if let targetRegion, fieldRegion == targetRegion {
+            // Data for the region being moved to is ready: now fade over to it.
+            transition(to: targetRegion, field: field)
+        } else if fieldRegion == region {
+            if fieldSource?.forecast == nil, fieldSource?.moodOverride == false {
+                // First real data replacing the synthetic sky: a visible change, so it fades (rule 12).
+                transition(to: fieldRegion, field: field)
+            } else {
+                // A routine refresh of the region on screen.
+                fieldSource?.setForecast(field)
+            }
+        }
     }
 
     // MARK: Sun
@@ -350,7 +364,7 @@ final class AppCoordinator {
         let settings = debugPanel?.settings
         let center = region?.center
         guard center != nil || settings?.overrideTime == true else {
-            field.sunElevation = SyntheticFieldSource.nightElevation
+            field.sunElevation = FieldSource.nightElevation
             return
         }
         let location = center ?? Coordinate(latitude: 0, longitude: 0)
@@ -374,10 +388,14 @@ final class AppCoordinator {
             return
         }
         if region == nil {
-            // The first region appears with the launch fade; no transition needed.
+            // The first region of a session is shown at once (synthetic sky); its data loads or fetches next.
             applyRegion(candidate)
         } else {
-            transition(to: candidate)
+            // Fetch (or load) the new region's data first; the fade starts when it arrives. Without data the
+            // old region stays on screen while the scheduler retries.
+            targetRegion = candidate
+            startWeather()
+            DevConsole.write("region change: waiting for data")
         }
     }
 
@@ -392,12 +410,13 @@ final class AppCoordinator {
                                 candidate.center.latitude, candidate.center.longitude, candidate.width, candidate.height))
     }
 
-    /// Region change sequence (docs/location-and-regions.md): fade the scene out over 1.5 s, swap the region,
-    /// clear the trails, re-seed the particles, fade in over 1.5 s. A change that arrives mid-transition
-    /// fades out from wherever the fade is, so nothing jumps. (The field swap joins when real data does, 4.5.)
-    private func transition(to candidate: Region) {
+    /// Region change sequence (docs/location-and-regions.md): fade the scene out over 1.5 s, swap the region and
+    /// field, clear the trails, re-seed the particles, fade in over 1.5 s. A change that arrives mid-transition
+    /// fades out from wherever the fade is, so nothing jumps.
+    private func transition(to candidate: Region, field: FieldForecast?) {
         guard let particles = renderContext?.particles else {
             applyRegion(candidate)
+            fieldSource?.setForecast(field)
             return
         }
         transitionTask?.cancel()
@@ -411,6 +430,7 @@ final class AppCoordinator {
             try? await Task.sleep(for: .seconds(fadeOut))
             guard let self, !Task.isCancelled else { return }
             self.applyRegion(candidate)
+            self.fieldSource?.setForecast(field)
             particles.seed(base: UInt32.random(in: 0...UInt32.max))
             self.displayManager?.clearTrails()
             particles.fade = SceneFade(from: 0, to: 1, start: AppClock.now, duration: SceneFade.regionChangeSeconds)
@@ -446,6 +466,13 @@ final class AppCoordinator {
         if debugPanel == nil {
             let panel = DebugPanelController()
             panel.settings.onChange = { [weak self] in self?.applyDebugSettings() }
+            panel.settings.onJumpToNextHour = { [weak self, weak panel] in
+                guard let field = self?.fieldSource?.forecast, let settings = panel?.settings else { return }
+                // The next forecast hour after the real now, minus 10 s.
+                let now = Date()
+                guard let next = field.times.first(where: { $0 > now }) else { return }
+                settings.clockOffset = next.timeIntervalSince(now) - 10
+            }
             panel.onOpen = { [weak self] in self?.startDebugStats() }
             panel.onClose = { [weak self] in self?.stopDebugStats() }
             debugPanel = panel
@@ -455,7 +482,9 @@ final class AppCoordinator {
 
     private func applyDebugSettings() {
         guard let settings = debugPanel?.settings else { return }
-        fieldSource?.setMood(settings.mood)
+        if let mood = settings.mood { fieldSource?.setMood(mood) }
+        fieldSource?.setMoodOverride(settings.mood != nil)
+        if fieldSource?.clockOffset != settings.clockOffset { fieldSource?.clockOffset = settings.clockOffset }
         let testPlace = settings.testLocation.coordinate.map {
             ResolvedPlace(displayName: settings.testLocation.rawValue, coordinate: $0)
         }
@@ -469,7 +498,7 @@ final class AppCoordinator {
         windDebug?.isEnabled = settings.showWindField
         weatherProvider.offline = settings.simulateOffline
         if !settings.simulateOffline { weather.fetchIfOverdue() }
-        DevConsole.write("debug: mood \(settings.mood.rawValue), location \(settings.testLocation.rawValue), "
+        DevConsole.write("debug: mood \(settings.mood?.rawValue ?? "live"), location \(settings.testLocation.rawValue), "
             + "time \(settings.overrideTime ? String(settings.solarHour) : "now"), freeze \(settings.freeze), "
             + "wind field \(settings.showWindField)")
     }

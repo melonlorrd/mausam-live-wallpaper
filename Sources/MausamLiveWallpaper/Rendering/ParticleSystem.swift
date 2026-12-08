@@ -8,7 +8,7 @@ import os
 final class ParticleSystem {
     private let logger = Logger(subsystem: AppInfo.loggerSubsystem, category: "particles")
     private let device: MTLDevice
-    private let field: SyntheticFieldSource
+    private let field: FieldSource
     let count: Int
     private let buffers: [MTLBuffer]
     private var current = 0
@@ -26,7 +26,7 @@ final class ParticleSystem {
     /// Uniforms of the latest step, reused by every display's draw in the same frame.
     private(set) var uniforms: FrameUniforms
 
-    init?(device: MTLDevice, queue: MTLCommandQueue, field: SyntheticFieldSource, quality: QualityLevel) {
+    init?(device: MTLDevice, queue: MTLCommandQueue, field: FieldSource, quality: QualityLevel) {
         let count = ParticleMath.particleCount(for: quality)
         let length = count * MemoryLayout<Particle>.stride
         guard let a = device.makeBuffer(length: length, options: .storageModePrivate),

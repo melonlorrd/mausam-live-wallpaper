@@ -6,7 +6,11 @@ import SwiftUI
 @MainActor
 @Observable
 final class DebugSettings {
-    var mood = SyntheticField.defaultMood { didSet { onChange?() } }
+    /// nil = Live: the real forecast (synthetic calm until one exists). A mood replaces it with a synthetic field.
+    var mood: SyntheticField.Mood? { didSet { onChange?() } }
+    /// Seconds added to the clock used for forecast hours (`--dev` hour-boundary test).
+    var clockOffset: Double = 0 { didSet { onChange?() } }
+    @ObservationIgnored var onJumpToNextHour: (() -> Void)?
     /// Time of day: local solar time (12 = sun highest) at the region centre, today.
     var overrideTime = false { didSet { onChange?() } }
     var solarHour = 12.0 { didSet { onChange?() } }
@@ -58,8 +62,9 @@ struct DebugPanelView: View {
     var body: some View {
         Form {
             Picker("Mood", selection: $settings.mood) {
+                Text("Live").tag(SyntheticField.Mood?.none)
                 ForEach(SyntheticField.Mood.allCases, id: \.self) { mood in
-                    Text(Self.title(mood)).tag(mood)
+                    Text(Self.title(mood)).tag(SyntheticField.Mood?.some(mood))
                 }
             }
             .pickerStyle(.segmented)
@@ -79,6 +84,13 @@ struct DebugPanelView: View {
             Toggle("Freeze simulation", isOn: $settings.freeze)
             Toggle("Show wind field", isOn: $settings.showWindField)
             Toggle("Simulate offline", isOn: $settings.simulateOffline)
+            HStack {
+                Text("Forecast clock")
+                Spacer()
+                Text(settings.clockOffset == 0 ? "now" : String(format: "%+.0f s", settings.clockOffset)).monospacedDigit()
+                Button("Next hour - 10 s") { settings.onJumpToNextHour?() }
+                Button("Reset") { settings.clockOffset = 0 }
+            }
 
             LabeledContent("Frame rate", value: String(format: "%.1f fps", settings.framesPerSecond))
             LabeledContent("GPU time", value: settings.gpuMilliseconds.map { String(format: "%.2f ms per frame", $0) } ?? "–")

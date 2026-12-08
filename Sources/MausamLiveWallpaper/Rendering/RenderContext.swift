@@ -7,7 +7,7 @@ import Metal
 final class RenderContext {
     let device: MTLDevice
     let queue: MTLCommandQueue
-    let field: SyntheticFieldSource
+    let field: FieldSource
     /// From the config at launch.
     let quality: QualityLevel
     let trails: TrailPass
@@ -20,7 +20,7 @@ final class RenderContext {
     /// The newest trail and glow of a display, for wallpaper stills; set by the display manager.
     var latestTargets: (CGDirectDisplayID) -> (trail: MTLTexture, glow: MTLTexture)? = { _ in nil }
 
-    init(device: MTLDevice, queue: MTLCommandQueue, field: SyntheticFieldSource, quality: QualityLevel, trails: TrailPass,
+    init(device: MTLDevice, queue: MTLCommandQueue, field: FieldSource, quality: QualityLevel, trails: TrailPass,
          composite: CompositePass, statics: StaticTextures, windDebug: WindDebugPass?, particles: ParticleSystem?) {
         self.device = device
         self.queue = queue
@@ -46,10 +46,10 @@ final class RenderContext {
 
     /// Per-display uniforms for a drawable and trail texture of the given pixel sizes.
     func displayUniforms(drawable: CGSize, trail: CGSize) -> DisplayUniforms {
-        let grid = field.grid
+        let size = field.activeSize
         let aspect = drawable.height > 0 ? Double(drawable.width / drawable.height) : 1
         return DisplayUniforms(
-            regionUVScale: ParticleMath.regionUVScale(displayAspect: aspect, regionAspect: grid.width / grid.height),
+            regionUVScale: ParticleMath.regionUVScale(displayAspect: aspect, regionAspect: size.width / size.height),
             drawableSize: SIMD2(Float(drawable.width), Float(drawable.height)),
             trailSize: SIMD2(Float(trail.width), Float(trail.height)))
     }

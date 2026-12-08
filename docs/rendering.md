@@ -220,7 +220,8 @@ The Debug Panel (menu item shown only with `--dev`) can override:
 | Override | Effect |
 |---|---|
 | Time of day | Replaces `sunElevation`/`sunAzimuth` with a slider over 0–24 h for today at the region centre (local solar time from longitude, no time-zone data; 0,0 without a region) |
-| Mood: calm / windy / monsoon / clear night | Replaces wind and cloud textures with synthetic fields (below) |
+| Mood: live / calm / windy / monsoon / clear night | Live shows the forecast; the others replace wind and cloud textures with synthetic fields (below) |
+| Forecast clock | Shifts the clock used for forecast hours ("Next hour - 10 s", Reset) to test hour boundaries (task 4.5) |
 | Location | Uses a test location instead of the config location, without changing the config file (picker of the test locations in location-and-regions.md) |
 | Show FPS and GPU time | Draws them in the overlay view |
 | Simulate offline | Every weather request fails like a lost network, to watch the retry schedule (task 4.4) |

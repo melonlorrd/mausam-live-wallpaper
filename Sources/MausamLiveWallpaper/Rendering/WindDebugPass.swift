@@ -5,11 +5,11 @@ import Metal
 final class WindDebugPass {
     private let device: MTLDevice
     private let pixelFormat: MTLPixelFormat
-    private let field: SyntheticFieldSource
+    private let field: FieldSource
     private(set) var pipeline: MTLRenderPipelineState?
     var isEnabled = false
 
-    init(device: MTLDevice, pixelFormat: MTLPixelFormat, field: SyntheticFieldSource) {
+    init(device: MTLDevice, pixelFormat: MTLPixelFormat, field: FieldSource) {
         self.device = device
         self.pixelFormat = pixelFormat
         self.field = field

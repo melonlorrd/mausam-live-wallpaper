@@ -88,6 +88,8 @@ Also create a new region when width, spacing or primary display aspect changes.
 
 If no data is available for the new region (offline, no cache), keep the old region and retry on the normal schedule.
 
+With real data (task 4.5): a new region becomes the target while its field loads or fetches; the fade starts only when that field arrives, and without one the old region stays. The first real field for the region on screen also fades in over the synthetic sky (rule 12); later refreshes of the same region are applied directly.
+
 As built (task 3.7, 2026-12-09): `SceneFade` drives `sceneFade` (launch 0→1 over 3 s; region change to 0 then back to 1, 1.5 s each). A change during a transition fades out from the current value (proportionally shorter), so nothing jumps; hysteresis compares with the region being faded to. The first region of a session appears with the launch fade, without a transition. At the bottom: apply the region (centre, sun), re-seed the particles (a one-off upload, rule 4) and clear every display's trails; the wallpaper still is refreshed 2 s after the fade-in. Step 1 (fetch the new field first) joins with real data (task 4.5). Measured Bengaluru → Lisbon: mean luminance 0.150 → 0.054 (background) → back to 0.147, largest frame-to-frame step 0.010.
 
 ## Antimeridian
