@@ -98,6 +98,11 @@ final class DisplayManager {
         controllers.values.forEach(applyState)
     }
 
+    /// Quality change: every display reallocates its trail, glow and cloud textures.
+    func reallocateTargets() {
+        controllers.values.forEach { $0.reallocateTargets() }
+    }
+
     /// Region change: every display starts again from empty trails.
     func clearTrails() {
         controllers.values.forEach { $0.clearTrails() }

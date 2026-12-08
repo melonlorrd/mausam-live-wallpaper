@@ -25,6 +25,12 @@ final class DisplayRenderer: NSObject, MTKViewDelegate {
         super.init()
     }
 
+    /// Quality change: textures sized for the new trail scale, starting empty.
+    func reallocateTargets(for view: MTKView) {
+        mtkView(view, drawableSizeWillChange: view.drawableSize)
+        targets?.needsClear = true
+    }
+
     /// The only place per-display textures are (re)allocated.
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
         let trailScale = ParticleMath.trailScale(for: context.quality)

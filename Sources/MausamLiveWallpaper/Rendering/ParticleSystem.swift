@@ -9,8 +9,8 @@ final class ParticleSystem {
     private let logger = Logger(subsystem: AppInfo.loggerSubsystem, category: "particles")
     private let device: MTLDevice
     private let field: FieldSource
-    let count: Int
-    private let buffers: [MTLBuffer]
+    private(set) var count: Int
+    private var buffers: [MTLBuffer]
     private var current = 0
     /// The buffer holding the latest positions, read by the trail pass.
     var currentBuffer: MTLBuffer { buffers[current] }
@@ -60,6 +60,23 @@ final class ParticleSystem {
         commands.commit()
         lastStep = nil  // the next step starts with dt = 0
         return true
+    }
+
+    /// Quality change (docs/performance.md): new buffers for the new count and a fresh seed. Called outside the
+    /// render loop, behind a scene fade.
+    @discardableResult
+    func reallocate(for quality: QualityLevel) -> Bool {
+        let newCount = ParticleMath.particleCount(for: quality)
+        guard newCount != count else { return true }
+        let length = newCount * MemoryLayout<Particle>.stride
+        guard let a = device.makeBuffer(length: length, options: .storageModePrivate),
+              let b = device.makeBuffer(length: length, options: .storageModePrivate) else { return false }
+        buffers = [a, b]
+        current = 0
+        count = newCount
+        uniforms.particleCount = UInt32(newCount)
+        logger.info("\(newCount) particles")
+        return seed(base: UInt32.random(in: 0...UInt32.max))
     }
 
     func rebuild(from library: ShaderLibrary) throws {

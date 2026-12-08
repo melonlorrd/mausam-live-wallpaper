@@ -38,6 +38,8 @@ Evaluated by `VisibilityMonitor` whenever one of the inputs changes:
 
 Changing quality reallocates per-display textures and changes particle count (re-seed particles; that is acceptable).
 
+As built (task 6.1, 2026-12-09): `VisibilityModel` holds the power inputs and config (pure, table tested); `VisibilityMonitor` reads them at launch (so the first allocation already uses the adapted quality) and follows `IOPSNotificationCreateRunLoopSource`, `NSProcessInfoPowerStateDidChange` and `thermalStateDidChangeNotification`. A quality change fades the scene out (up to 1.5 s), reallocates particle buffers and per-display textures outside the render loop, re-seeds, and fades back in; `quality` and `batterySaver` apply live from the config. Verified on hardware (MacBook Pro 14", dev log): AC 30 fps (61–64 frames / 2 s); unplugged 20 fps (41); Low Power Mode 15 fps (31) at Low, 2,400 particles, Metal 96 MB; back to Balanced 110 MB and 30 fps on the way back. Config switches high / low / balanced: Metal 142 / 96 / 110 MB. Thermal rows are table-tested only (cannot be induced without load).
+
 ## Techniques
 
 Trails and clouds at reduced resolution, upscaled in the composite. Allocate once and reuse. Triple-buffered uniforms with a semaphore; never otherwise wait on the GPU on the main thread. Pausing sets `MTKView.isPaused = true`.

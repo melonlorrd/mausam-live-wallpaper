@@ -91,8 +91,9 @@ final class AppCoordinator {
             field.clouds = OpacityFade(visible: store.current.showClouds)
             field.start()
             if dev { windDebug = WindDebugPass(device: device, pixelFormat: DesktopWindowController.pixelFormat, field: field) }
-            // Quality is read at launch; switching it while running is task 6.1.
-            let quality = store.current.quality
+            // Start at the adapted quality (power state already known), so launch never switches at once.
+            visibility.setConfig(quality: store.current.quality, batterySaver: store.current.batterySaver)
+            let quality = visibility.startingQuality
             let particles = ParticleSystem(device: device, queue: queue, field: field, quality: quality)
             let context = RenderContext(device: device, queue: queue, field: field, quality: quality,
                                         trails: TrailPass(device: device),
@@ -115,6 +116,7 @@ final class AppCoordinator {
             }
             visibility.onChange = { [weak self, weak manager] state in
                 manager?.apply(state)
+                if case .running(_, let quality) = state { self?.applyQuality(quality) }
                 if !state.isRunning { self?.mirrorWallpaper(reason: "paused") }
             }
             mirror.startTimer { [visibility] in visibility.state.isRunning }
@@ -225,11 +227,9 @@ final class AppCoordinator {
             wallpaperMirror?.isEnabled = config.mirrorSystemWallpaper
             if config.mirrorSystemWallpaper { mirrorWallpaper(reason: "enabled in config") }
         }
-        if config.quality != previous.quality {
-            logger.info("Quality change takes effect after a restart until task 6.1")
-            DevConsole.write("quality change takes effect after a restart (task 6.1)")
+        if config.quality != previous.quality || config.batterySaver != previous.batterySaver {
+            visibility.setConfig(quality: config.quality, batterySaver: config.batterySaver)
         }
-        // batterySaver: task 6.1.
         updateStatusLine()
     }
 
@@ -446,6 +446,29 @@ final class AppCoordinator {
     /// Region change sequence (docs/location-and-regions.md): fade the scene out over 1.5 s, swap the region and
     /// field, clear the trails, re-seed the particles, fade in over 1.5 s. A change that arrives mid-transition
     /// fades out from wherever the fade is, so nothing jumps.
+    private var qualityTask: Task<Void, Never>?
+
+    /// docs/performance.md: a quality change reallocates per-display textures and re-seeds the particles.
+    /// Fades out and back in like a region change, so the switch is never a jump.
+    private func applyQuality(_ quality: QualityLevel) {
+        guard let context = renderContext, let particles = context.particles, quality != context.quality else { return }
+        context.quality = quality
+        qualityTask?.cancel()
+        let now = AppClock.now
+        let fadeOut = SceneFade.regionChangeSeconds * Double(particles.fade.value(at: now))
+        particles.fade = particles.fade.retargeted(to: 0, at: now, duration: fadeOut)
+        logger.info("Quality -> \(quality.rawValue, privacy: .public)")
+        DevConsole.write("quality: \(quality.rawValue), fading out over \(String(format: "%.2f", fadeOut)) s")
+        qualityTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(fadeOut))
+            guard let self, !Task.isCancelled, let context = self.renderContext else { return }
+            particles.reallocate(for: context.quality)
+            self.displayManager?.reallocateTargets()
+            particles.fade = SceneFade(from: 0, to: 1, start: AppClock.now, duration: SceneFade.regionChangeSeconds)
+            DevConsole.write("quality: \(context.quality.rawValue) applied (\(particles.count) particles), fading in")
+        }
+    }
+
     private func transition(to candidate: Region, field: FieldForecast?) {
         guard let particles = renderContext?.particles else {
             applyRegion(candidate)

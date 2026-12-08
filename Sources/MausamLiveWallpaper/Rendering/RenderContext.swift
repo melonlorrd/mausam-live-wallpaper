@@ -8,8 +8,8 @@ final class RenderContext {
     let device: MTLDevice
     let queue: MTLCommandQueue
     let field: FieldSource
-    /// From the config at launch.
-    let quality: QualityLevel
+    /// The running quality (config, lowered by power adaptation). Change through `AppCoordinator` only.
+    var quality: QualityLevel
     let trails: TrailPass
     let composite: CompositePass
     let clouds: CloudPass

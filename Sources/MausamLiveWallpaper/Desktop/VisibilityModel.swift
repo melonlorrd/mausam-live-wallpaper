@@ -1,11 +1,22 @@
-/// Pure combination of all the reasons rendering may have to stop (docs/desktop-integration.md, Visibility).
+import Foundation
+
+/// Pure combination of all the reasons rendering may have to stop (docs/desktop-integration.md, Visibility)
+/// and of the power inputs that set frame rate and quality (docs/performance.md, Adaptive behaviour).
 struct VisibilityModel: Equatable {
     var userPaused = false
     var allWindowsOccluded = false
     var displayAsleep = false
     var screenLocked = false
     var systemSleep = false
-    var thermalCritical = false
+    var thermalState: ProcessInfo.ThermalState = .nominal
+    var onBattery = false
+    var lowPowerMode = false
+    /// From the config.
+    var configuredQuality: QualityLevel = .balanced
+    /// `"batterySaver": false` disables the battery and Low Power Mode rows.
+    var batterySaver = true
+
+    var thermalCritical: Bool { thermalState == .critical }
 
     /// Shown when several reasons hold at once: the most fundamental one first.
     private var activeReasons: [PauseReason] {
@@ -19,9 +30,20 @@ struct VisibilityModel: Equatable {
         return reasons
     }
 
-    /// Frame rate and quality are fixed until task 6.1 (power adaptation).
-    func renderState(framesPerSecond: Int = 30, quality: QualityLevel = .balanced) -> RenderState {
+    /// The table in docs/performance.md: the most restrictive applicable row wins.
+    func renderState() -> RenderState {
         if let reason = activeReasons.first { return .paused(reason) }
-        return .running(framesPerSecond: framesPerSecond, quality: quality)
+        return running
+    }
+
+    /// The state when nothing pauses.
+    var running: RenderState {
+        if thermalState == .serious || (batterySaver && lowPowerMode) {
+            return .running(framesPerSecond: 15, quality: .low)
+        }
+        if batterySaver && onBattery {
+            return .running(framesPerSecond: 20, quality: configuredQuality)
+        }
+        return .running(framesPerSecond: 30, quality: configuredQuality)
     }
 }

@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import MausamLiveWallpaper
 
@@ -13,7 +14,6 @@ import Testing
             (\.displayAsleep, .displayAsleep),
             (\.screenLocked, .screenLocked),
             (\.systemSleep, .systemSleep),
-            (\.thermalCritical, .thermalCritical),
         ]
         for (keyPath, reason) in cases {
             var model = VisibilityModel()
@@ -22,6 +22,10 @@ import Testing
             model[keyPath: keyPath] = false
             #expect(model.renderState().isRunning)
         }
+    }
+
+    @Test func thermalCriticalPauses() {
+        #expect(VisibilityModel(thermalState: .critical).renderState() == .paused(.thermalCritical))
     }
 
     @Test func staysPausedUntilEveryReasonClears() {
@@ -36,5 +40,24 @@ import Testing
     @Test func systemSleepWinsOverOthers() {
         let model = VisibilityModel(allWindowsOccluded: true, displayAsleep: true, systemSleep: true)
         #expect(model.renderState() == .paused(.systemSleep))
+    }
+
+    /// docs/performance.md, Adaptive behaviour.
+    @Test func powerTable() {
+        func state(_ change: (inout VisibilityModel) -> Void) -> RenderState {
+            var model = VisibilityModel(configuredQuality: .high)
+            change(&model)
+            return model.renderState()
+        }
+        #expect(state { _ in } == .running(framesPerSecond: 30, quality: .high))
+        #expect(state { $0.onBattery = true } == .running(framesPerSecond: 20, quality: .high))
+        #expect(state { $0.lowPowerMode = true } == .running(framesPerSecond: 15, quality: .low))
+        #expect(state { $0.onBattery = true; $0.lowPowerMode = true } == .running(framesPerSecond: 15, quality: .low))
+        #expect(state { $0.thermalState = .fair } == .running(framesPerSecond: 30, quality: .high))
+        #expect(state { $0.thermalState = .serious } == .running(framesPerSecond: 15, quality: .low))
+        // batterySaver off ignores battery and Low Power Mode, never the thermal rows.
+        #expect(state { $0.batterySaver = false; $0.onBattery = true; $0.lowPowerMode = true } == .running(framesPerSecond: 30, quality: .high))
+        #expect(state { $0.batterySaver = false; $0.thermalState = .serious } == .running(framesPerSecond: 15, quality: .low))
+        #expect(state { $0.batterySaver = false; $0.thermalState = .critical } == .paused(.thermalCritical))
     }
 }

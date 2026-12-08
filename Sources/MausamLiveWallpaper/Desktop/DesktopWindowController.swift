@@ -106,6 +106,8 @@ final class DesktopWindowController {
 
     func clearTrails() { renderer.clearTrails() }
 
+    func reallocateTargets() { renderer.reallocateTargets(for: metalView) }
+
     func attachOverlay(_ overlay: OverlayView) { overlay.attach(to: metalView) }
 
     /// A paused `MTKView` draws no frames at all.
