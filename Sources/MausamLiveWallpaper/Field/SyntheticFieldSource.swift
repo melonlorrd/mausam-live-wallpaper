@@ -63,6 +63,8 @@ final class SyntheticFieldSource {
 
     /// Sun elevation passed to shaders; the Debug Panel overrides it (task 2.6).
     var sunElevation: Float = SyntheticFieldSource.nightElevation
+    /// Centre of the current region (lat0, lon0); zero until a location is resolved.
+    var regionCenter: SIMD2<Float> = .zero
 
     /// Uniforms for the moment `time`; cheap and allocation-free, safe to call every frame.
     /// Particle and lighting fields are filled by later passes.
@@ -74,7 +76,7 @@ final class SyntheticFieldSource {
             time: Float(time), dt: 0, fieldBlend: blend, sceneFade: 1,
             velocityScale: ParticleMath.velocityScale(regionWidth: grid.width, regionHeight: grid.height),
             regionSize: SIMD2(Float(grid.width), Float(grid.height)),
-            regionCenter: .zero,
+            regionCenter: regionCenter,
             gridSize: SIMD2(Float(grid.columns), Float(grid.rows)),
             gridSpacing: Float(grid.spacing),
             trailFade: 1, particleAlpha: 0, lineWidthPixels: 0,

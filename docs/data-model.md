@@ -133,8 +133,9 @@ enum LocationSetting: Sendable, Equatable {
 
 /// A location ready to use.
 struct ResolvedPlace: Codable, Sendable, Equatable {
-    var displayName: String       // "Bengaluru, Karnataka" or "12.97°N 77.59°E"
+    var displayName: String       // "Bengaluru, Karnataka" or "12.97°N 77.59°E"; admin1 omitted when equal to name
     var coordinate: Coordinate    // as given or as geocoded; snapped only when used for a region
+    var country: String?          // geocoded places only; printed by `check` (added 2026-12-08)
 }
 
 struct AppConfiguration: Sendable, Equatable {
@@ -183,11 +184,15 @@ struct GeocodingResult: Codable, Sendable, Hashable {
 @MainActor
 final class ConfigStore {
     var current: AppConfiguration { get }
-    /// Emits a new configuration after each successful reload (not for unchanged content).
-    var changes: AsyncStream<AppConfiguration> { get }
+    /// Called with (new, previous) after each successful reload that changed something.
+    var onChange: ((AppConfiguration, AppConfiguration) -> Void)? { get set }
+    /// Called when `lastError` changes, including on parse failures (which never reach `onChange`).
+    var onStatusChange: (() -> Void)? { get set }
     /// Last parse problem, for the status line; nil when the file is valid.
     var lastError: String? { get }
     func reload()
+    // Callbacks instead of the originally specified AsyncStream (2026-12-08): the status line also has to
+    // react to parse errors, and both run on the main actor with no suspension needed.
 }
 
 @MainActor

@@ -18,6 +18,14 @@ final class AppCoordinator {
     private var debugStatsTask: Task<Void, Never>?
     private var renderContext: RenderContext?
     private var configStore: ConfigStore?
+    private let placeResolver = PlaceResolver()
+    /// The last place resolved in this session; kept when a later lookup fails or the location is removed.
+    private var place: ResolvedPlace?
+    private var region: Region?
+    /// "Finding Lisbon…" or a not-found message; shown unless the config itself has an error.
+    private var locationStatus: String?
+    private var resolveTask: Task<Void, Never>?
+    private var resolveFailures = 0
     private var isQuitting = false
     private let visibility = VisibilityMonitor()
     private var userPaused = false
@@ -64,7 +72,7 @@ final class AppCoordinator {
             field.start()
             if dev { windDebug = WindDebugPass(device: device, pixelFormat: DesktopWindowController.pixelFormat, field: field) }
             // Quality is read at launch; switching it while running is task 6.1.
-            let quality = store.configuration.quality
+            let quality = store.current.quality
             let particles = ParticleSystem(device: device, queue: queue, field: field, quality: quality)
             let context = RenderContext(device: device, queue: queue, field: field, quality: quality,
                                         trails: TrailPass(device: device),
@@ -76,11 +84,12 @@ final class AppCoordinator {
             context.latestTargets = { [weak manager] in manager?.latestTargets(for: $0) }
             manager.onAllWindowsOccludedChange = { [visibility] in visibility.setAllWindowsOccluded($0) }
             let mirror = WallpaperMirror(context: context)
-            mirror.isEnabled = store.configuration.mirrorSystemWallpaper
+            mirror.isEnabled = store.current.mirrorSystemWallpaper
             wallpaperMirror = mirror
             manager.onScreensChanged = { [weak self] in
                 guard let self else { return }
                 self.fieldSource?.setGrid(self.currentGrid())
+                self.updateRegion()
                 self.mirrorWallpaper(reason: "displays changed")
             }
             visibility.onChange = { [weak self, weak manager] state in
@@ -94,6 +103,7 @@ final class AppCoordinator {
         } else {
             logger.error("No Metal device or command queue available; no wallpaper windows created")
         }
+        resolveLocation()
         updateStatusLine()
         visibility.start()
         if dev { startFrameLog() }
@@ -147,7 +157,7 @@ final class AppCoordinator {
 
     /// Region size from the config (regionWidth, gridSpacing) and the primary display's aspect (D12).
     private func currentGrid() -> SyntheticField.Grid {
-        let config = configStore?.configuration ?? AppConfiguration()
+        let config = configStore?.current ?? AppConfiguration()
         let frame = NSScreen.screens.first?.frame ?? .zero
         // Only reached with no screens, when nothing is drawn anyway.
         let aspect = frame.height > 0 ? Double(frame.width / frame.height) : 16.0 / 10.0
@@ -160,6 +170,11 @@ final class AppCoordinator {
     private func applyConfig(_ config: AppConfiguration, previous: AppConfiguration) {
         if config.regionWidth != previous.regionWidth || config.gridSpacing != previous.gridSpacing {
             fieldSource?.setGrid(currentGrid())
+            updateRegion()
+        }
+        if config.location != previous.location {
+            resolveFailures = 0
+            resolveLocation()
         }
         if config.mirrorSystemWallpaper != previous.mirrorSystemWallpaper {
             wallpaperMirror?.isEnabled = config.mirrorSystemWallpaper
@@ -169,22 +184,86 @@ final class AppCoordinator {
             logger.info("Quality change takes effect after a restart until task 6.1")
             DevConsole.write("quality change takes effect after a restart (task 6.1)")
         }
-        // location: task 3.4. refreshHours: Milestone 4. showClouds, showCoastlines, showOverlay: Milestones 3 and 5.
+        // refreshHours: Milestone 4. showClouds, showCoastlines, showOverlay: Milestones 3 and 5.
         // batterySaver: task 6.1.
         updateStatusLine()
     }
 
     private func updateStatusLine() {
         guard let store = configStore else { return }
-        if let error = store.errorMessage {
+        if let error = store.lastError {
             menuBar?.setStatus(error)
+        } else if let locationStatus {
+            menuBar?.setStatus(locationStatus)
+        } else if let place {
+            menuBar?.setStatus(place.displayName)
+        } else {
+            menuBar?.setStatus("Set a location in config.json")
+        }
+    }
+
+    // MARK: Location
+
+    /// docs/location-and-regions.md, Where the location comes from.
+    private func resolveLocation() {
+        resolveTask?.cancel()
+        guard let store = configStore else { return }
+        let setting = store.current.location
+        if case .name(let name) = setting, placeResolver.cached(name) == nil {
+            locationStatus = "Finding \(name)…"
+            updateStatusLine()
+        }
+        resolveTask = Task { [weak self] in
+            guard let self else { return }
+            let result = await self.placeResolver.resolve(setting)
+            guard !Task.isCancelled else { return }
+            self.handleResolution(result, for: setting)
+        }
+    }
+
+    private func handleResolution(_ result: Result<ResolvedPlace, PlaceError>, for setting: LocationSetting) {
+        switch result {
+        case .success(let resolved):
+            place = resolved
+            locationStatus = nil
+            resolveFailures = 0
+            logger.info("Location resolved")
+            DevConsole.write("location: \(resolved.displayName) (\(resolved.coordinate.latitude), \(resolved.coordinate.longitude))")
+            updateRegion()
+        case .failure(.notSet):
+            // Keep a place from earlier in this session; otherwise the synthetic sky without a region.
+            locationStatus = nil
+        case .failure(.notFound(let name)):
+            locationStatus = "Couldn't find \"\(name)\". Check the location in config.json"
+        case .failure(.network):
+            let normal = (configStore?.current.refreshHours ?? 2) * 3600
+            let delay = placeResolver.rateLimitDelay ?? RetrySchedule.delay(afterFailure: resolveFailures, normalInterval: normal)
+            resolveFailures += 1
+            DevConsole.write("geocoding failed; retry in \(Int(delay)) s")
+            resolveTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled else { return }
+                self?.resolveLocation()
+            }
+        }
+        updateStatusLine()
+    }
+
+    /// A new region only when the place leaves the hysteresis zone or the size, spacing or aspect changed.
+    private func updateRegion() {
+        guard let place, let config = configStore?.current else { return }
+        let grid = currentGrid()
+        let candidate = RegionMath.makeRegion(around: place.coordinate, width: config.regionWidth,
+                                              aspect: grid.width / grid.height, spacing: config.gridSpacing)
+        if let region, region.width == candidate.width, region.height == candidate.height,
+           region.spacing == candidate.spacing, !RegionMath.needsNewRegion(current: region, location: place.coordinate) {
             return
         }
-        switch store.configuration.location {
-        case .none: menuBar?.setStatus("Set a location in config.json")
-        case .name(let name): menuBar?.setStatus(name)
-        case .coordinate(let c, let name): menuBar?.setStatus(name ?? Self.coordinateText(c))
-        }
+        region = candidate
+        fieldSource?.regionCenter = SIMD2(Float(candidate.center.latitude), Float(candidate.center.longitude))
+        logger.info("New region")
+        DevConsole.write(String(format: "region: centre %.1f, %.1f  width %g  height %g",
+                                candidate.center.latitude, candidate.center.longitude, candidate.width, candidate.height))
     }
 
     /// "12.97°N 77.59°E" (docs/app-and-settings.md, Config file).

@@ -20,9 +20,7 @@ case .success(let arguments):
         print("\(AppInfo.executableName) \(AppInfo.version)")
         exit(ExitCode.success)
     case .check:
-        // The check command needs config and location code from Milestone 3 (task 3.4).
-        FileHandle.standardError.write(Data("\(AppInfo.executableName): check is not implemented yet\n".utf8))
-        exit(ExitCode.badUsage)
+        exit(await CheckCommand.run())
     case .restoreWallpaper:
         exit(WallpaperMirror.restore())
     case .run:

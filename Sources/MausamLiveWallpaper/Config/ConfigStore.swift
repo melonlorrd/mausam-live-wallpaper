@@ -8,12 +8,12 @@ final class ConfigStore {
     private let logger = Logger(subsystem: AppInfo.loggerSubsystem, category: "config")
     let url: URL
     private let defaultFile: URL
-    private(set) var configuration = AppConfiguration()
+    private(set) var current = AppConfiguration()
     /// Shown in the status line while the file cannot be parsed; nil when it is fine.
-    private(set) var errorMessage: String?
+    private(set) var lastError: String?
     /// Called with the new and the previous configuration whenever a reload changes something.
     var onChange: ((AppConfiguration, AppConfiguration) -> Void)?
-    /// Called whenever `errorMessage` changes.
+    /// Called whenever `lastError` changes.
     var onStatusChange: (() -> Void)?
 
     private var watcher: DispatchSourceFileSystemObject?
@@ -36,7 +36,7 @@ final class ConfigStore {
     }
 
     /// Creates the default file if missing, loads, and starts watching. Never calls `onChange` itself:
-    /// the caller applies `configuration` once.
+    /// the caller applies `current` once.
     func start() {
         createDefaultIfMissing()
         load(notify: false)
@@ -99,8 +99,8 @@ final class ConfigStore {
             logger.warning("Config: \(warning, privacy: .public)")
             DevConsole.write("config: \(warning)")
         }
-        let old = configuration
-        configuration = new
+        let old = current
+        current = new
         guard notify, new != old else { return }
         logger.info("Config changed")
         DevConsole.write("config changed")
@@ -108,8 +108,8 @@ final class ConfigStore {
     }
 
     private func setError(_ message: String?) {
-        guard message != errorMessage else { return }
-        errorMessage = message
+        guard message != lastError else { return }
+        lastError = message
         onStatusChange?()
     }
 

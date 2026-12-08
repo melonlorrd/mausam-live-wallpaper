@@ -50,6 +50,8 @@ Region:   centre 13.0, 78.0  width 24°  height 15°  grid 27 x 18 (486 points)
 Budget:   5,844 calls/day (limit 6,000)
 ```
 
+As built (task 3.4): `check` never creates or changes the config; exit 0 when resolved or when no location is set, 1 when the config is unparsable or the place cannot be found or reached. Until `RequestBudget` (task 4.1) the Budget line says it is computed later. `install.sh` runs `check` after installing and ignores its exit code.
+
 ## Scripts
 
 POSIX `sh`, `set -eu`, macOS tools only, never `sudo`.

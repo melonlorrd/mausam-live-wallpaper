@@ -16,7 +16,6 @@ INSTALL_DIR="$HOME/.local/share/$NAME"
 BIN_LINK="$HOME/.local/bin/$NAME"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 LOG="$HOME/Library/Logs/$NAME.log"
-CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/$NAME/config.json"
 
 # Escapes a value for an XML string and then for a sed replacement using | as delimiter.
 escape() {
@@ -40,8 +39,8 @@ plutil -lint -s "$PLIST"
 launchctl bootstrap "$DOMAIN" "$PLIST"
 
 echo "Installed $INSTALL_DIR/$NAME and started it (LaunchAgent $LABEL)."
-# `mausam-live-wallpaper check` arrives with task 3.4; run it here once it exists.
-echo "Config: $CONFIG"
+# A missing location is not an install failure; check explains what to set.
+"$INSTALL_DIR/$NAME" check || true
 echo "Log:    $LOG"
 case ":$PATH:" in
     *":$HOME/.local/bin:"*) ;;

@@ -67,8 +67,8 @@ enum RegionMath {
         return (w, max(((w / aspect) / s).rounded() * s, 4 * s))
     }
 
-    static func makeRegion(location: Coordinate, width: Double, spacing s: Double, aspect: Double) -> Region {
-        var center = snap(location, spacing: s)
+    static func makeRegion(around c: Coordinate, width: Double, aspect: Double, spacing s: Double) -> Region {
+        var center = snap(c, spacing: s)
         let (w, h) = size(width: width, spacing: s, aspect: aspect)
         // Keep both edges within the latitude limit, then re-snap towards the equator.
         if center.latitude + h / 2 > latitudeLimit {
@@ -80,7 +80,7 @@ enum RegionMath {
     }
 
     /// The region plus one margin cell on every side; `W/s + 3` by `H/s + 3` points.
-    static func makeGrid(_ region: Region) -> RegionGrid {
+    static func makeGrid(for region: Region) -> RegionGrid {
         let s = region.spacing
         let columns = Int((region.width / s).rounded()) + 3
         let rows = Int((region.height / s).rounded()) + 3
@@ -96,9 +96,9 @@ enum RegionMath {
         return RegionGrid(region: region, columns: columns, rows: rows, points: points)
     }
 
-    /// Hysteresis: a new region only once the location is more than a quarter of W or H from the centre.
-    static func needsNewRegion(_ region: Region, location: Coordinate) -> Bool {
+    /// Hysteresis: a new region only once the location is more than `threshold` of W or H from the centre.
+    static func needsNewRegion(current region: Region, location: Coordinate, threshold: Double = 0.25) -> Bool {
         let p = region.mapPoint(location)
-        return abs(p.x) > 0.25 * region.width || abs(p.y) > 0.25 * region.height
+        return abs(p.x) > threshold * region.width || abs(p.y) > threshold * region.height
     }
 }

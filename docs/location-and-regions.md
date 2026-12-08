@@ -30,6 +30,7 @@ Response (relevant fields):
 - `results` is absent when nothing matches; treat that as "not found".
 - Display name: `name`, plus `admin1` if present (for example "Bengaluru, Karnataka"). Shown in the status line and overlay; `check` also prints the country.
 - On a network error, retry with the same backoff as weather fetches; do not cache failures.
+- As built (task 3.4, 2026-12-08): `OpenMeteoGeocoder` uses an ephemeral `URLSession` (no cookies, no URL cache) with User-Agent `mausam-live-wallpaper`; the system log never contains the place (only `--dev` stderr does). HTTP 429 waits for `Retry-After` (else 1 h). The display name drops `admin1` when it equals `name` ("Lisbon", not "Lisbon, Lisbon"). Status line: "Finding Lisbon…" during an uncached lookup, "Couldn't find "Lisbn". Check the location in config.json" when nothing matches, the display name once resolved; with no location or a failed lookup the last place from this session stays. Verified on hardware: Bengaluru → Lisbon → Ushuaia → "Lisbn" → null; network-failure retries are covered by unit tests only (turning the network off would also cut the agent).
 
 ## Region construction
 
