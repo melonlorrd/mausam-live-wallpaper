@@ -79,6 +79,8 @@ The coordinate is the **snapped** location (same snapping as the region centre).
 
 Use a single `Task` loop in `AppCoordinator` for scheduling; cancel and restart it on region change. Never fetch from rendering code.
 
+As built (task 4.4, 2026-12-09): `WeatherScheduler` (main actor) owns the loop; `AppCoordinator` restarts it on a new region or when width, spacing, refresh interval or overlay change. The region is built with the budget plan's spacing and the loop uses its interval. System sleep stops the loop (cancelling a fetch in flight), wake restarts it (fetching only if overdue). `NWPathMonitor` reports the current state when it starts, so only a change from unavailable to available counts as "network restored". Status line: "Updating weather…", "<place> · updated 40 min ago" (refreshed every minute), "Offline · last updated 5 h ago" or "Offline · no weather yet". `--dev` Debug Panel "Simulate offline" makes every request fail like a lost network. Verified on hardware: fetch at launch (513 points × 49 h in 3.5 s, next in 2.05 h as budgeted), cache used on restart without a fetch, simulated offline retried after 60 s then 120 s, recovery at once when back online. Not observed live: the full 2 h interval (logged as scheduled) and a real network loss.
+
 ## Cache
 
 `WeatherCache` is an `actor` holding the current forecasts in memory and on disk under `~/Library/Caches/mausam-live-wallpaper/` (formats in [data-model.md](data-model.md#persistence-formats)).

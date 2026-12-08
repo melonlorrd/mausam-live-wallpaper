@@ -14,6 +14,8 @@ final class DebugSettings {
     var testLocation: TestLocation = .config { didSet { onChange?() } }
     var freeze = false { didSet { onChange?() } }
     var showWindField = false { didSet { onChange?() } }
+    /// Every weather request fails like a lost network, to watch the retry schedule.
+    var simulateOffline = false { didSet { onChange?() } }
 
     // Read-outs, written by the coordinator once a second while the panel is open.
     var framesPerSecond = 0.0
@@ -76,6 +78,7 @@ struct DebugPanelView: View {
 
             Toggle("Freeze simulation", isOn: $settings.freeze)
             Toggle("Show wind field", isOn: $settings.showWindField)
+            Toggle("Simulate offline", isOn: $settings.simulateOffline)
 
             LabeledContent("Frame rate", value: String(format: "%.1f fps", settings.framesPerSecond))
             LabeledContent("GPU time", value: settings.gpuMilliseconds.map { String(format: "%.2f ms per frame", $0) } ?? "–")

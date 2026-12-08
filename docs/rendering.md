@@ -223,6 +223,7 @@ The Debug Panel (menu item shown only with `--dev`) can override:
 | Mood: calm / windy / monsoon / clear night | Replaces wind and cloud textures with synthetic fields (below) |
 | Location | Uses a test location instead of the config location, without changing the config file (picker of the test locations in location-and-regions.md) |
 | Show FPS and GPU time | Draws them in the overlay view |
+| Simulate offline | Every weather request fails like a lost network, to watch the retry schedule (task 4.4) |
 | Freeze simulation | Sets `dt = 0` |
 
 Synthetic fields (also used before any real data exists):

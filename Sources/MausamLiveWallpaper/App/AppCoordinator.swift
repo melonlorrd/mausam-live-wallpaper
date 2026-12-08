@@ -1,5 +1,6 @@
 import AppKit
 import Metal
+import Network
 import os
 
 /// Owns the app's components. Grows with later tasks.
@@ -19,6 +20,14 @@ final class AppCoordinator {
     private var renderContext: RenderContext?
     private var configStore: ConfigStore?
     private let placeResolver = PlaceResolver()
+    /// Real forecasts (Milestone 4). Wrapped so the Debug Panel can simulate a lost network.
+    private let weatherProvider = SwitchableProvider(OpenMeteoProvider())
+    private lazy var weather = WeatherScheduler(provider: weatherProvider, cache: WeatherCache())
+    private var latestField: FieldForecast?
+    private let networkMonitor = NWPathMonitor()
+    /// nil until the first report.
+    private var networkWasSatisfied: Bool?
+    private var systemObservers: [NSObjectProtocol] = []
     /// The last place resolved in this session; kept when a later lookup fails or the location is removed.
     private var place: ResolvedPlace?
     /// Debug Panel test location; takes precedence over `place` while set.
@@ -111,6 +120,7 @@ final class AppCoordinator {
         } else {
             logger.error("No Metal device or command queue available; no wallpaper windows created")
         }
+        startWeatherObservers()
         resolveLocation()
         startSunTimer()
         updateStatusLine()
@@ -164,22 +174,35 @@ final class AppCoordinator {
         Task { await mirror.mirror(reason: reason) }
     }
 
-    /// Region size from the config (regionWidth, gridSpacing) and the primary display's aspect (D12).
-    private func currentGrid() -> SyntheticField.Grid {
-        let config = configStore?.current ?? AppConfiguration()
+    /// The primary display's aspect, which shapes the region (D12).
+    private func primaryAspect() -> Double {
         let frame = NSScreen.screens.first?.frame ?? .zero
         // Only reached with no screens, when nothing is drawn anyway.
-        let aspect = frame.height > 0 ? Double(frame.width / frame.height) : 16.0 / 10.0
-        return SyntheticField.Grid(width: config.regionWidth, spacing: config.gridSpacing, aspect: aspect)
+        return frame.height > 0 ? Double(frame.width / frame.height) : 16.0 / 10.0
+    }
+
+    /// The request budget may lengthen the refresh interval and coarsen the grid (docs/weather-data.md).
+    private func budgetPlan() -> RequestBudget.Plan {
+        let config = configStore?.current ?? AppConfiguration()
+        return RequestBudget.plan(width: config.regionWidth, aspect: primaryAspect(), spacing: config.gridSpacing,
+                                  refreshHours: config.refreshHours, overlay: config.showOverlay)
+    }
+
+    /// Region size from the config width, the budget's spacing and the primary display's aspect.
+    private func currentGrid() -> SyntheticField.Grid {
+        let config = configStore?.current ?? AppConfiguration()
+        return SyntheticField.Grid(width: config.regionWidth, spacing: budgetPlan().spacing, aspect: primaryAspect())
     }
 
     // MARK: Config
 
     /// Applies only what changed (docs/app-and-settings.md, Lifecycle).
     private func applyConfig(_ config: AppConfiguration, previous: AppConfiguration) {
-        if config.regionWidth != previous.regionWidth || config.gridSpacing != previous.gridSpacing {
+        if config.regionWidth != previous.regionWidth || config.gridSpacing != previous.gridSpacing
+            || config.refreshHours != previous.refreshHours || config.showOverlay != previous.showOverlay {
             fieldSource?.setGrid(currentGrid())
             updateRegion()
+            startWeather()
         }
         if config.location != previous.location {
             resolveFailures = 0
@@ -196,8 +219,7 @@ final class AppCoordinator {
             logger.info("Quality change takes effect after a restart until task 6.1")
             DevConsole.write("quality change takes effect after a restart (task 6.1)")
         }
-        // refreshHours: Milestone 4. showClouds, showOverlay: Milestone 5.
-        // batterySaver: task 6.1.
+        // showClouds and the overlay itself: Milestone 5. batterySaver: task 6.1.
         updateStatusLine()
     }
 
@@ -208,7 +230,7 @@ final class AppCoordinator {
         } else if let locationStatus {
             menuBar?.setStatus(locationStatus)
         } else if let place = effectivePlace {
-            menuBar?.setStatus(place.displayName)
+            menuBar?.setStatus(WeatherStatusText.line(place: place.displayName, status: weather.status, now: Date()))
         } else {
             menuBar?.setStatus("Set a location in config.json")
         }
@@ -261,6 +283,50 @@ final class AppCoordinator {
         updateStatusLine()
     }
 
+    // MARK: Weather
+
+    /// (Re)starts the fetch loop for the current region; the scheduler only restarts when something changed.
+    private func startWeather() {
+        guard let region, let config = configStore?.current else { return }
+        let plan = budgetPlan()
+        let point = config.showOverlay ? effectivePlace.map { RegionMath.snap($0.coordinate, spacing: plan.spacing) } : nil
+        weather.start(.init(region: region, refreshInterval: plan.refreshHours * 3600, pointCoordinate: point))
+    }
+
+    private func startWeatherObservers() {
+        weather.onField = { [weak self] field in self?.receive(field) }
+        weather.onStatusChange = { [weak self] in self?.updateStatusLine() }
+        let center = NSWorkspace.shared.notificationCenter
+        // Sleep cancels any fetch in flight; wake fetches if the data is overdue.
+        systemObservers.append(center.addObserver(
+            forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.weather.stop() }
+        })
+        systemObservers.append(center.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.startWeather() }
+        })
+        // The monitor reports the current state as soon as it starts; only a change from unavailable to
+        // available means the network was restored.
+        networkMonitor.pathUpdateHandler = { [weak self] path in
+            let satisfied = path.status == .satisfied
+            Task { @MainActor in
+                guard let self else { return }
+                defer { self.networkWasSatisfied = satisfied }
+                if satisfied, self.networkWasSatisfied == false { self.weather.fetchIfOverdue() }
+            }
+        }
+        networkMonitor.start(queue: DispatchQueue(label: "\(AppInfo.loggerSubsystem).network"))
+    }
+
+    /// A field for the current region. Drawing it is task 4.5 (FieldBuilder); until then it is kept and logged.
+    private func receive(_ field: FieldForecast) {
+        latestField = field
+        updateStatusLine()
+    }
+
     // MARK: Sun
 
     private var sunTask: Task<Void, Never>?
@@ -273,6 +339,7 @@ final class AppCoordinator {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(60))
                 self?.updateSun()
+                self?.updateStatusLine()  // "updated 40 min ago" keeps counting
             }
         }
     }
@@ -300,7 +367,7 @@ final class AppCoordinator {
         guard let place = effectivePlace, let config = configStore?.current else { return }
         let grid = currentGrid()
         let candidate = RegionMath.makeRegion(around: place.coordinate, width: config.regionWidth,
-                                              aspect: grid.width / grid.height, spacing: config.gridSpacing)
+                                              aspect: grid.width / grid.height, spacing: grid.spacing)
         // Compare with the region being faded to, so changes during a transition do not pile up.
         if let current = targetRegion ?? region, current.width == candidate.width, current.height == candidate.height,
            current.spacing == candidate.spacing, !RegionMath.needsNewRegion(current: current, location: place.coordinate) {
@@ -317,6 +384,7 @@ final class AppCoordinator {
     private func applyRegion(_ candidate: Region) {
         region = candidate
         targetRegion = nil
+        startWeather()
         fieldSource?.regionCenter = SIMD2(Float(candidate.center.latitude), Float(candidate.center.longitude))
         updateSun()
         logger.info("New region")
@@ -399,6 +467,8 @@ final class AppCoordinator {
         updateSun()
         renderContext?.particles?.isFrozen = settings.freeze
         windDebug?.isEnabled = settings.showWindField
+        weatherProvider.offline = settings.simulateOffline
+        if !settings.simulateOffline { weather.fetchIfOverdue() }
         DevConsole.write("debug: mood \(settings.mood.rawValue), location \(settings.testLocation.rawValue), "
             + "time \(settings.overrideTime ? String(settings.solarHour) : "now"), freeze \(settings.freeze), "
             + "wind field \(settings.showWindField)")
