@@ -27,7 +27,7 @@ case .success(let arguments):
         let application = NSApplication.shared
         application.setActivationPolicy(.accessory)
         DevConsole.isEnabled = arguments.dev
-        let coordinator = AppCoordinator(dev: arguments.dev)
+        let coordinator = AppCoordinator(arguments: arguments)
         coordinator.start()
         application.run()
     }

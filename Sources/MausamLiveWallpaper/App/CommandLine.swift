@@ -3,6 +3,7 @@ enum ExitCode {
     static let success: Int32 = 0
     static let invalidConfig: Int32 = 1
     static let missingResources: Int32 = 2
+    static let shaderCompileError: Int32 = 3
     static let badUsage: Int32 = 64
 }
 

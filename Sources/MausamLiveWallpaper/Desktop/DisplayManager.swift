@@ -34,6 +34,7 @@ extension NSScreen {
 final class DisplayManager {
     private let logger = Logger(subsystem: AppInfo.loggerSubsystem, category: "desktop")
     private let device: MTLDevice
+    private let gradientPass: GradientPass
     private var controllers: [CGDirectDisplayID: DesktopWindowController] = [:]
     private var observers: [NSObjectProtocol] = []
     private var renderState: RenderState = .paused(.userPaused)
@@ -47,8 +48,9 @@ final class DisplayManager {
     /// Called when "every window is occluded" changes.
     var onAllWindowsOccludedChange: ((Bool) -> Void)?
 
-    init(device: MTLDevice) {
+    init(device: MTLDevice, gradientPass: GradientPass) {
         self.device = device
+        self.gradientPass = gradientPass
     }
 
     func start() {
@@ -166,7 +168,8 @@ final class DisplayManager {
             if let screen = screensByID[id] { controllers[id]?.updateFrame(to: screen) }
         }
         for id in diff.added {
-            if let screen = screensByID[id], let controller = DesktopWindowController(screen: screen, device: device) {
+            if let screen = screensByID[id],
+               let controller = DesktopWindowController(screen: screen, device: device, gradientPass: gradientPass) {
                 controllers[id] = controller
                 controller.onOcclusionChange = { [weak self] in self?.effectiveOcclusionChanged() }
                 applyState(to: controller)

@@ -11,16 +11,23 @@ final class DesktopWindowController {
     private let metalView: MTKView
     private let renderer: PlaceholderGradientRenderer
 
-    init?(screen: NSScreen, device: MTLDevice) {
+    /// Drawable format of every desktop view (docs/desktop-integration.md); passes build pipelines for it.
+    static let pixelFormat: MTLPixelFormat = .bgra8Unorm
+
+    /// Shown until shaders are ready: night `bgTop` #05080F from docs/visual-design.md.
+    static let backgroundColour = MTLClearColor(red: 5.0 / 255, green: 8.0 / 255, blue: 15.0 / 255, alpha: 1)
+
+    init?(screen: NSScreen, device: MTLDevice, gradientPass: GradientPass) {
         let metalView = MTKView(frame: CGRect(origin: .zero, size: screen.frame.size), device: device)
-        metalView.colorPixelFormat = .bgra8Unorm
+        metalView.colorPixelFormat = Self.pixelFormat
+        metalView.clearColor = Self.backgroundColour
         metalView.framebufferOnly = true
         metalView.enableSetNeedsDisplay = false
         metalView.autoResizeDrawable = true
         metalView.preferredFramesPerSecond = 30
         metalView.isPaused = true  // DisplayManager starts it according to RenderState
 
-        guard let renderer = PlaceholderGradientRenderer(device: device, pixelFormat: metalView.colorPixelFormat) else {
+        guard let renderer = PlaceholderGradientRenderer(device: device, pass: gradientPass) else {
             return nil
         }
         metalView.delegate = renderer

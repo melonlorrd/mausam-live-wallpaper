@@ -7,14 +7,18 @@ import os
 final class AppCoordinator {
     private let logger = Logger(subsystem: AppInfo.loggerSubsystem, category: "app")
     private let dev: Bool
+    private let resourcesOverride: String?
     private var menuBar: MenuBarController?
     private var displayManager: DisplayManager?
+    private var shaderLibrary: ShaderLibrary?
+    private var gradientPass: GradientPass?
     private let visibility = VisibilityMonitor()
     private var userPaused = false
     private var frameLogTask: Task<Void, Never>?
 
-    init(dev: Bool) {
-        self.dev = dev
+    init(arguments: ParsedArguments) {
+        dev = arguments.dev
+        resourcesOverride = arguments.resourcesPath
     }
 
     func start() {
@@ -23,8 +27,20 @@ final class AppCoordinator {
             onQuit: { [weak self] in self?.quit() }
         )
 
+        guard let resources = ResourceLocator.locate(override: resourcesOverride, executableURL: Bundle.main.executableURL)
+        else {
+            logger.error("Resources folder not found")
+            FileHandle.standardError.write(Data("\(AppInfo.executableName): Resources folder not found\n".utf8))
+            exit(ExitCode.missingResources)
+        }
+        logger.info("Resources at \(resources.path, privacy: .public)")
+        DevConsole.write("resources at \(resources.path)")
+
         if let device = MTLCreateSystemDefaultDevice() {
-            let manager = DisplayManager(device: device)
+            let pass = GradientPass(device: device, pixelFormat: DesktopWindowController.pixelFormat)
+            gradientPass = pass
+            loadShaders(device: device, directory: resources.appendingPathComponent("Shaders", isDirectory: true))
+            let manager = DisplayManager(device: device, gradientPass: pass)
             manager.onAllWindowsOccludedChange = { [visibility] in visibility.setAllWindowsOccluded($0) }
             visibility.onChange = { [weak manager] in manager?.apply($0) }
             manager.start()
@@ -36,6 +52,34 @@ final class AppCoordinator {
         visibility.start()
         if dev { startFrameLog() }
         logger.info("Started \(AppInfo.name, privacy: .public) \(AppInfo.version, privacy: .public)")
+    }
+
+    /// Windows show the background colour until this finishes (docs/overview.md, Startup sequence).
+    private func loadShaders(device: MTLDevice, directory: URL) {
+        let library = ShaderLibrary(device: device, shadersDirectory: directory)
+        shaderLibrary = library
+        library.onReload = { [weak self] in self?.rebuildPipelines() }
+        Task {
+            do {
+                try await library.loadAll()
+                try gradientPass?.rebuild(from: library)
+            } catch {
+                logger.error("Shader compilation failed: \(String(describing: error), privacy: .public)")
+                FileHandle.standardError.write(Data("\(AppInfo.executableName): shader error: \(error)\n".utf8))
+                if !dev { exit(ExitCode.shaderCompileError) }
+            }
+            if dev { library.startWatching() }
+        }
+    }
+
+    private func rebuildPipelines() {
+        guard let library = shaderLibrary else { return }
+        do {
+            try gradientPass?.rebuild(from: library)
+        } catch {
+            logger.error("Pipeline rebuild failed, keeping previous: \(String(describing: error), privacy: .public)")
+            DevConsole.write("pipeline rebuild failed, keeping previous: \(error)")
+        }
     }
 
     private func toggleUserPause() {
@@ -64,6 +108,7 @@ final class AppCoordinator {
     private func quit() {
         logger.info("Quit requested")
         frameLogTask?.cancel()
+        shaderLibrary?.stopWatching()
         visibility.stop()
         displayManager?.stop()
         exit(ExitCode.success)

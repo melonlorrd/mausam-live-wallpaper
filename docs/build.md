@@ -6,7 +6,7 @@ Prerequisites: macOS 14+, Swift 6 toolchain (Xcode 16+ or its Command Line Tools
 
 ```text
 Package.swift   Sources/MausamLiveWallpaper/   Tests/MausamLiveWallpaperTests/(Fixtures/)
-Resources/      Shaders/{Common.h, Particles, Trails, Clouds, Glow, Composite}.metal,
+Resources/      Shaders/{Common.h, Gradient (placeholder until 2.5), Particles, Trails, Clouds, Glow, Composite}.metal,
                 default-config.json, land_sdf.png, night_lights.png
 packaging/launchagent.plist.template
 scripts/        build.sh run-dev.sh install.sh uninstall.sh restart.sh
@@ -69,6 +69,6 @@ LaunchAgent plist keys: `Label` `com.example.mausam-live-wallpaper`; `ProgramArg
 ## Shaders and hot reload
 
 - `Resources/Shaders/Common.h` holds shared structs, constants and `static inline` helpers (`pcgHash`, noise, sampling). Each `.metal` starts with `#include "Common.h"`.
-- `makeLibrary(source:)` cannot resolve includes: `ShaderLibrary` replaces that line with `Common.h` contents and compiles each file into its own `MTLLibrary`; functions are looked up by name across them.
+- `makeLibrary(source:)` cannot resolve includes: `ShaderLibrary` replaces that line with `Common.h` contents (with `#line` directives so errors name the right file and line) and compiles each file into its own `MTLLibrary`; functions are looked up by name across them.
 - Compile asynchronously at launch; draw once all pipelines are ready.
 - `--dev`: a `DispatchSourceTimer` checks modification dates once per second; recompile the changed file and rebuild its pipelines; on error log the full message and keep the old pipelines. Without `--dev` a launch compile error exits 3.
