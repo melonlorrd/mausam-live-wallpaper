@@ -30,6 +30,9 @@ final class DesktopWindowController {
         metalView.autoResizeDrawable = true
         metalView.preferredFramesPerSecond = 30
         metalView.isPaused = true  // DisplayManager starts it according to RenderState
+        // Two drawables instead of three save one full-screen surface (~24 MB on a 3024x1964 display); at
+        // 30 fps with a few ms of GPU work per frame the third buys nothing (docs/performance.md).
+        (metalView.layer as? CAMetalLayer)?.maximumDrawableCount = 2
 
         let renderer = DisplayRenderer(context: context)
         metalView.delegate = renderer

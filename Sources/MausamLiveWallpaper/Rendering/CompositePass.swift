@@ -29,11 +29,8 @@ final class CompositePass {
     /// trail -> glowA (quarter size), blur horizontally into glowB, vertically back into glowA.
     func encodeGlow(from trail: MTLTexture, into targets: DisplayTargets, commandBuffer: MTLCommandBuffer) {
         guard let downsamplePipeline, let blurPipeline else { return }
-        func pass(_ pipeline: MTLRenderPipelineState, source: MTLTexture, target: MTLTexture, direction: SIMD2<Float>?) {
-            let descriptor = MTLRenderPassDescriptor()
-            descriptor.colorAttachments[0].texture = target
-            descriptor.colorAttachments[0].loadAction = .dontCare
-            descriptor.colorAttachments[0].storeAction = .store
+        func pass(_ pipeline: MTLRenderPipelineState, source: MTLTexture, descriptor: MTLRenderPassDescriptor,
+                  direction: SIMD2<Float>?) {
             guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else { return }
             encoder.setRenderPipelineState(pipeline)
             encoder.setFragmentTexture(source, index: 0)
@@ -43,9 +40,9 @@ final class CompositePass {
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             encoder.endEncoding()
         }
-        pass(downsamplePipeline, source: trail, target: targets.glowA, direction: nil)
-        pass(blurPipeline, source: targets.glowA, target: targets.glowB, direction: SIMD2(1, 0))
-        pass(blurPipeline, source: targets.glowB, target: targets.glowA, direction: SIMD2(0, 1))
+        pass(downsamplePipeline, source: trail, descriptor: targets.glowAPass, direction: nil)
+        pass(blurPipeline, source: targets.glowA, descriptor: targets.glowBPass, direction: SIMD2(1, 0))
+        pass(blurPipeline, source: targets.glowB, descriptor: targets.glowAPass, direction: SIMD2(0, 1))
     }
 
     /// Background, trails, glow, vignette, scene fade and dithering, into the current render pass.

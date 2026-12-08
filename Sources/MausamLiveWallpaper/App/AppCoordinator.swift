@@ -200,7 +200,8 @@ final class AppCoordinator {
                 let summary = counts.map { "display \($0.id): \($0.frames - (previous[$0.id] ?? 0))" }
                     .joined(separator: ", ")
                 self.logger.info("Frames in last 2 s: \(summary, privacy: .public)")
-                DevConsole.write("frames in last 2 s: \(summary)")
+                let gpuMB = (self.renderContext?.device.currentAllocatedSize ?? 0) / 1_000_000
+                DevConsole.write("frames in last 2 s: \(summary); Metal allocated \(gpuMB) MB")
                 previous = Dictionary(uniqueKeysWithValues: counts.map { ($0.id, $0.frames) })
             }
         }

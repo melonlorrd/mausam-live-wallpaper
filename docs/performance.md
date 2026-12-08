@@ -48,3 +48,24 @@ Trails and clouds at reduced resolution, upscaled in the composite. Allocate onc
 - 10 sleep/wake cycles.
 - Displays connected and disconnected while running.
 - Network off for an hour, then on.
+
+## Measurements
+
+### 2026-12-08, task 2.7 (first check)
+
+MacBook Pro 14" (Apple M5, 3024×1964 built-in display), macOS 27.2, on battery, installed release build, Balanced quality, D32 look (6,000 particles), synthetic calm field, 30 fps (battery adaptation is task 6.1). Tools need no admin: `top` and several `ps` fields refuse to sample without root on macOS 27, so CPU time, energy and footprint come from `proc_pid_rusage` (same-user process), memory breakdown from `footprint -p`, GPU time from the Debug Panel, Energy Impact and network from Activity Monitor.
+
+| Metric | Target | Before | After descriptor reuse + 2 drawables | Status |
+|---|---|---|---|---|
+| CPU, 5 min average | < 1% | 3.72% | 3.78% | **Not met** |
+| Resident memory (phys_footprint) | < 100 MB | 240 MB (peak 291) | 213 MB (peak 267) | **Not met** |
+| Energy | "Low" | 7.3 mW (rusage) | 7.0 mW; Activity Monitor Energy Impact 3.5 | Low relative to other apps; recheck in 6.2 |
+| GPU time per frame | < 4 ms at 30 fps | 2.20 ms (20,000 particles) | 2.22–2.27 ms (6,000) | Met |
+| Network | < 1 MB/h | 0 bytes | 0 bytes | Met (no weather code yet) |
+| Wallpaper hidden | 0 frames | 0 (tasks 1.4, 1.8) | 0 | Met |
+
+Findings for task 6.2:
+
+- **CPU:** the main thread spends about 1–2% encoding passes (`sample`), the rest is Metal, Core Animation and frame-pacing threads. Particle count does not matter. Candidates: fewer render passes per frame (merge the trail fade into the segment pass, fold the downsample into the first blur), and frame-rate adaptation (6.1).
+- **Memory:** Metal reports 80 MB allocated (two drawables about 46 MB, trail and glow textures about 30 MB, buffers); the footprint adds about 108 MB of driver-owned graphics memory and a 23 MB malloc block present from launch. Candidates: `.rg11b10Float` trails (half the size), a lower `trailScale`, finding the 23 MB block.
+- GPU time does not change between 20,000 and 6,000 particles: the cost is fill (trail, glow and composite at display resolution), as predicted above.

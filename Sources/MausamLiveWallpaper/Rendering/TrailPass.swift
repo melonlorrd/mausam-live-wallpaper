@@ -13,6 +13,15 @@ final class DisplayTargets {
     private(set) var next: MTLTexture
     let glowA: MTLTexture
     let glowB: MTLTexture
+
+    // Render-pass descriptors made once with the textures, so frames allocate no Objective-C objects
+    // beyond the command buffer and encoders (rule 5). They swap together with the trail textures.
+    private(set) var previousClearPass: MTLRenderPassDescriptor
+    private(set) var nextClearPass: MTLRenderPassDescriptor
+    private(set) var nextDrawPass: MTLRenderPassDescriptor
+    private var previousDrawPass: MTLRenderPassDescriptor
+    let glowAPass: MTLRenderPassDescriptor
+    let glowBPass: MTLRenderPassDescriptor
     /// True until both trail textures have been cleared to zero (on creation and on region change).
     var needsClear = true
 
@@ -30,12 +39,29 @@ final class DisplayTargets {
         guard let a = make(trailScale), let b = make(trailScale),
               let glowA = make(Self.glowScale), let glowB = make(Self.glowScale) else { return nil }
         (previous, next, self.glowA, self.glowB) = (a, b, glowA, glowB)
+        (previousClearPass, nextClearPass) = (Self.pass(a, clear: true), Self.pass(b, clear: true))
+        (previousDrawPass, nextDrawPass) = (Self.pass(a, clear: false), Self.pass(b, clear: false))
+        (glowAPass, glowBPass) = (Self.pass(glowA, clear: false), Self.pass(glowB, clear: false))
+    }
+
+    /// `clear` zeroes the texture; otherwise every pixel is overwritten, so nothing is loaded.
+    private static func pass(_ texture: MTLTexture, clear: Bool) -> MTLRenderPassDescriptor {
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = texture
+        pass.colorAttachments[0].loadAction = clear ? .clear : .dontCare
+        pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        pass.colorAttachments[0].storeAction = .store
+        return pass
     }
 
     var trailSize: CGSize { CGSize(width: next.width, height: next.height) }
 
     /// After a frame `previous` holds the newest trail.
-    func swap() { (previous, next) = (next, previous) }
+    func swap() {
+        (previous, next) = (next, previous)
+        (previousClearPass, nextClearPass) = (nextClearPass, previousClearPass)
+        (previousDrawPass, nextDrawPass) = (nextDrawPass, previousDrawPass)
+    }
 }
 
 /// Shared pipelines of the trail pass (docs/rendering.md, 2. Trail pass).
@@ -61,14 +87,8 @@ final class TrailPass {
 
     /// Clears both trail textures (one pass each); used when they are new or the region changed.
     func encodeClear(_ targets: DisplayTargets, into commandBuffer: MTLCommandBuffer) {
-        for texture in [targets.previous, targets.next] {
-            let pass = MTLRenderPassDescriptor()
-            pass.colorAttachments[0].texture = texture
-            pass.colorAttachments[0].loadAction = .clear
-            pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-            pass.colorAttachments[0].storeAction = .store
-            commandBuffer.makeRenderCommandEncoder(descriptor: pass)?.endEncoding()
-        }
+        commandBuffer.makeRenderCommandEncoder(descriptor: targets.previousClearPass)?.endEncoding()
+        commandBuffer.makeRenderCommandEncoder(descriptor: targets.nextClearPass)?.endEncoding()
         targets.needsClear = false
     }
 
@@ -76,11 +96,8 @@ final class TrailPass {
     func encode(_ targets: DisplayTargets, into commandBuffer: MTLCommandBuffer, frame: FrameUniforms,
                 display: DisplayUniforms, particles: ParticleSystem, field: FieldTextures) {
         guard let fadePipeline, let segmentPipeline, let wind0 = field.wind0, let wind1 = field.wind1 else { return }
-        let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = targets.next
-        pass.colorAttachments[0].loadAction = .dontCare  // every pixel is written by the fade
-        pass.colorAttachments[0].storeAction = .store
-        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return }
+        // Every pixel of `next` is written by the fade, so the pass loads nothing.
+        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: targets.nextDrawPass) else { return }
         var frame = frame
         var display = display
 
