@@ -164,3 +164,18 @@ Not built in v1 (D26); keep `WeatherProvider` general. Plan B is NOAA GFS 0.25°
 ## Verification (manual, required for Milestone 4)
 
 For Bengaluru, Lisbon and the mid-Pacific point, compare particle flow with earth.nullschool.net (surface wind) at the same time. Directions must agree; a mirrored or rotated field means a sign error.
+
+Done 2026-12-08 ~19:10 UTC (task 4.6). earth.nullschool.net surface-wind readouts (`#current/wind/surface/level/.../loc=<lon>,<lat>`) against the wallpaper's particle motion, measured by matching a patch between two captured frames (direction the pattern moves, converted to "from"):
+
+| Place | Point | earth.nullschool (from) | Wallpaper (from) |
+|---|---|---|---|
+| Bengaluru region | 13° N 84° E | 60° | 55° |
+| | 12° N 70° E | 25° | 45° |
+| | 8° N 86° E | 55° | 53° |
+| Lisbon region | 39° N 14° W | 60° | 56° |
+| | 36° N 12° W | 60° | 53° |
+| | 42° N 14° W | 40° | 45° |
+| Mid-Pacific | 4° N 145° W | 55° | 61° |
+| | 4° S 150° W | 155° | 148° |
+
+All agree within about 20° (different models and forecast hours, a few pixels of motion per measurement); the south-easterly at 4° S rules out a rotated or mirrored field. Two points gave no usable shift (static coastline and city lights dominate one patch; a nearly calm one) and are not counted.
