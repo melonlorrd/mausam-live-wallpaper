@@ -12,6 +12,8 @@ final class AppCoordinator {
     private var displayManager: DisplayManager?
     private var shaderLibrary: ShaderLibrary?
     private var gradientPass: GradientPass?
+    private var wallpaperMirror: WallpaperMirror?
+    private var isQuitting = false
     private let visibility = VisibilityMonitor()
     private var userPaused = false
     private var frameLogTask: Task<Void, Never>?
@@ -42,7 +44,14 @@ final class AppCoordinator {
             loadShaders(device: device, directory: resources.appendingPathComponent("Shaders", isDirectory: true))
             let manager = DisplayManager(device: device, gradientPass: pass)
             manager.onAllWindowsOccludedChange = { [visibility] in visibility.setAllWindowsOccluded($0) }
-            visibility.onChange = { [weak manager] in manager?.apply($0) }
+            let mirror = WallpaperMirror(device: device, pass: pass)
+            wallpaperMirror = mirror
+            manager.onScreensChanged = { [weak self] in self?.mirrorWallpaper(reason: "displays changed") }
+            visibility.onChange = { [weak self, weak manager] state in
+                manager?.apply(state)
+                if !state.isRunning { self?.mirrorWallpaper(reason: "paused") }
+            }
+            mirror?.startTimer { [visibility] in visibility.state.isRunning }
             manager.start()
             manager.apply(visibility.state)
             displayManager = manager
@@ -63,6 +72,7 @@ final class AppCoordinator {
             do {
                 try await library.loadAll()
                 try gradientPass?.rebuild(from: library)
+                mirrorWallpaper(reason: "launch")
             } catch {
                 logger.error("Shader compilation failed: \(String(describing: error), privacy: .public)")
                 FileHandle.standardError.write(Data("\(AppInfo.executableName): shader error: \(error)\n".utf8))
@@ -80,6 +90,12 @@ final class AppCoordinator {
             logger.error("Pipeline rebuild failed, keeping previous: \(String(describing: error), privacy: .public)")
             DevConsole.write("pipeline rebuild failed, keeping previous: \(error)")
         }
+    }
+
+    /// D31: keeps the system wallpaper in step with the live view (docs/desktop-integration.md).
+    private func mirrorWallpaper(reason: String) {
+        guard let mirror = wallpaperMirror else { return }
+        Task { await mirror.mirror(reason: reason) }
     }
 
     private func toggleUserPause() {
@@ -105,12 +121,19 @@ final class AppCoordinator {
         }
     }
 
+    /// Leaves a final still as the system wallpaper (D31), then exits.
     private func quit() {
+        guard !isQuitting else { return }
+        isQuitting = true
         logger.info("Quit requested")
         frameLogTask?.cancel()
         shaderLibrary?.stopWatching()
         visibility.stop()
-        displayManager?.stop()
-        exit(ExitCode.success)
+        wallpaperMirror?.stop()
+        Task {
+            await wallpaperMirror?.mirror(reason: "quit")
+            displayManager?.stop()
+            exit(ExitCode.success)
+        }
     }
 }

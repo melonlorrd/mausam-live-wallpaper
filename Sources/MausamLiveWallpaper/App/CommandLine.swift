@@ -2,6 +2,8 @@
 enum ExitCode {
     static let success: Int32 = 0
     static let invalidConfig: Int32 = 1
+    /// `restore-wallpaper` could not set a recorded wallpaper.
+    static let restoreFailed: Int32 = 1
     static let missingResources: Int32 = 2
     static let shaderCompileError: Int32 = 3
     static let badUsage: Int32 = 64
@@ -18,6 +20,7 @@ enum AppInfo {
 enum Command: Equatable {
     case run
     case check
+    case restoreWallpaper
     case version
     case help
 }
@@ -47,6 +50,8 @@ enum ArgumentParser {
                 parsed.command = .version
             case "check":
                 parsed.command = .check
+            case "restore-wallpaper":
+                parsed.command = .restoreWallpaper
             case "--dev":
                 parsed.dev = true
             case "--resources":
@@ -67,6 +72,7 @@ enum ArgumentParser {
     Commands:
       (none)        Run the wallpaper
       check         Validate the config, resolve the location, print the region and exit
+      restore-wallpaper  Put back the system wallpaper used before the app mirrored itself, and exit
 
     Options:
       --dev                Run with shader hot reload and the Debug Panel menu item

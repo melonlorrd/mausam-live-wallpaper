@@ -47,6 +47,8 @@ final class DisplayManager {
 
     /// Called when "every window is occluded" changes.
     var onAllWindowsOccludedChange: ((Bool) -> Void)?
+    /// Called after windows were added, removed or resized for a screen change.
+    var onScreensChanged: (() -> Void)?
 
     init(device: MTLDevice, gradientPass: GradientPass) {
         self.device = device
@@ -176,5 +178,6 @@ final class DisplayManager {
             }
         }
         reportOcclusion()
+        onScreensChanged?()
     }
 }

@@ -17,10 +17,14 @@ final class DesktopWindowController {
     /// Shown until shaders are ready: night `bgTop` #05080F from docs/visual-design.md.
     static let backgroundColour = MTLClearColor(red: 5.0 / 255, green: 8.0 / 255, blue: 15.0 / 255, alpha: 1)
 
+    /// Colour space of the drawn values; wallpaper stills are tagged with the same one so they match (D31).
+    static let colorSpaceName = CGColorSpace.sRGB
+
     init?(screen: NSScreen, device: MTLDevice, gradientPass: GradientPass) {
         let metalView = MTKView(frame: CGRect(origin: .zero, size: screen.frame.size), device: device)
         metalView.colorPixelFormat = Self.pixelFormat
         metalView.clearColor = Self.backgroundColour
+        metalView.colorspace = CGColorSpace(name: Self.colorSpaceName)
         metalView.framebufferOnly = true
         metalView.enableSetNeedsDisplay = false
         metalView.autoResizeDrawable = true

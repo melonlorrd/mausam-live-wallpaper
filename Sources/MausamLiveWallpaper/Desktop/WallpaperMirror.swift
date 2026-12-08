@@ -1,0 +1,218 @@
+import AppKit
+import ImageIO
+import Metal
+import UniformTypeIdentifiers
+import os
+
+/// Sets a still of the live frame as the system wallpaper, so Mission Control thumbnails of other Spaces,
+/// login and restarts look like the live view (D31, docs/desktop-integration.md, System wallpaper).
+/// Works outside the render loop: it renders its own offscreen frame, never reads a drawable.
+@MainActor
+final class WallpaperMirror {
+    static let interval: Duration = .seconds(300)
+
+    private let logger = Logger(subsystem: AppInfo.loggerSubsystem, category: "wallpaper")
+    private let device: MTLDevice
+    private let pass: GradientPass
+    private let commandQueue: MTLCommandQueue
+    private let stillsFolder = AppPaths.cacheDirectory.appendingPathComponent(WallpaperMirrorRules.stillsFolderName, isDirectory: true)
+    private var signatures: [CGDirectDisplayID: [UInt8]] = [:]
+    private var isMirroring = false
+    private var isPending = false
+    private var timer: Task<Void, Never>?
+
+    init?(device: MTLDevice, pass: GradientPass) {
+        guard let queue = device.makeCommandQueue() else { return nil }
+        self.device = device
+        self.pass = pass
+        commandQueue = queue
+    }
+
+    /// Mirrors every `interval` while `isRendering` says the wallpaper is live.
+    func startTimer(isRendering: @escaping @MainActor () -> Bool) {
+        timer = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.interval)
+                guard let self, isRendering() else { continue }
+                await self.mirror(reason: "timer")
+            }
+        }
+    }
+
+    func stop() {
+        timer?.cancel()
+        timer = nil
+    }
+
+    /// Requests during a run are merged into one more run afterwards.
+    func mirror(reason: String) async {
+        guard pass.pipeline != nil else { return }
+        if isMirroring {
+            isPending = true
+            return
+        }
+        isMirroring = true
+        defer { isMirroring = false }
+        repeat {
+            isPending = false
+            for screen in NSScreen.screens {
+                await mirror(screen, reason: reason)
+            }
+        } while isPending
+    }
+
+    private func mirror(_ screen: NSScreen, reason: String) async {
+        guard let displayID = screen.displayID else { return }
+        let width = Int((screen.frame.width * screen.backingScaleFactor).rounded())
+        let height = Int((screen.frame.height * screen.backingScaleFactor).rounded())
+        guard let frame = await renderFrame(width: width, height: height) else {
+            logger.error("Display \(displayID): could not render a still")
+            return
+        }
+        let signature = frame.withUnsafeBytes {
+            WallpaperMirrorRules.signature(bgra: $0, width: width, height: height, bytesPerRow: width * 4)
+        }
+        if let previous = signatures[displayID],
+           WallpaperMirrorRules.difference(previous, signature) < WallpaperMirrorRules.minimumDifference {
+            DevConsole.write("display \(displayID): frame unchanged since last still, skipped (\(reason))")
+            return
+        }
+
+        let workspace = NSWorkspace.shared
+        let current = workspace.desktopImageURL(for: screen)
+        let url = stillsFolder.appendingPathComponent(WallpaperMirrorRules.nextStillName(for: displayID, current: current))
+        let colorSpace = CGColorSpace(name: DesktopWindowController.colorSpaceName)
+        do {
+            try FileManager.default.createDirectory(at: stillsFolder, withIntermediateDirectories: true)
+            try await Task.detached(priority: .utility) {
+                try Self.writePNG(frame, width: width, height: height, colorSpace: colorSpace, to: url)
+            }.value
+            if let current {
+                recordOriginal([displayID: Self.wallpaper(current, options: workspace.desktopImageOptions(for: screen))])
+            }
+            try workspace.setDesktopImageURL(url, for: screen, options: [
+                .imageScaling: NSNumber(value: NSImageScaling.scaleProportionallyUpOrDown.rawValue),
+                .allowClipping: true,
+            ])
+            signatures[displayID] = signature
+            logger.info("Display \(displayID): wallpaper set to \(url.lastPathComponent, privacy: .public) (\(reason, privacy: .public))")
+            DevConsole.write("display \(displayID): wallpaper set to \(url.lastPathComponent) (\(reason))")
+        } catch {
+            logger.error("Display \(displayID): wallpaper mirror failed: \(error.localizedDescription, privacy: .public)")
+            DevConsole.write("display \(displayID): wallpaper mirror failed: \(error)")
+        }
+    }
+
+    /// Draws one frame into a private texture and copies it to a CPU-readable buffer; the texture and
+    /// buffer live only for this call.
+    private func renderFrame(width: Int, height: Int) async -> Data? {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: DesktopWindowController.pixelFormat, width: width, height: height, mipmapped: false)
+        descriptor.usage = .renderTarget
+        descriptor.storageMode = .private
+        let bytesPerRow = width * 4
+        guard let texture = device.makeTexture(descriptor: descriptor),
+              let readback = device.makeBuffer(length: bytesPerRow * height, options: .storageModeShared),
+              let commandBuffer = commandQueue.makeCommandBuffer() else { return nil }
+
+        let renderPass = MTLRenderPassDescriptor()
+        renderPass.colorAttachments[0].texture = texture
+        renderPass.colorAttachments[0].loadAction = .clear
+        renderPass.colorAttachments[0].clearColor = DesktopWindowController.backgroundColour
+        renderPass.colorAttachments[0].storeAction = .store
+        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPass) else { return nil }
+        pass.encode(into: encoder)
+        encoder.endEncoding()
+
+        guard let blit = commandBuffer.makeBlitCommandEncoder() else { return nil }
+        blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+                  sourceSize: MTLSize(width: width, height: height, depth: 1),
+                  to: readback, destinationOffset: 0, destinationBytesPerRow: bytesPerRow,
+                  destinationBytesPerImage: bytesPerRow * height)
+        blit.endEncoding()
+
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            commandBuffer.addCompletedHandler { _ in continuation.resume() }
+            commandBuffer.commit()
+        }
+        guard commandBuffer.status == .completed else { return nil }
+        return Data(bytes: readback.contents(), count: bytesPerRow * height)
+    }
+
+    private nonisolated static func writePNG(
+        _ bgra: Data, width: Int, height: Int, colorSpace: CGColorSpace?, to url: URL
+    ) throws {
+        struct WriteError: Error {}
+        // BGRA in memory is 32-bit little-endian ARGB; alpha is always 1.
+        let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        guard let provider = CGDataProvider(data: bgra as CFData),
+              let space = colorSpace,
+              let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+                                  bytesPerRow: width * 4, space: space, bitmapInfo: bitmapInfo, provider: provider,
+                                  decode: nil, shouldInterpolate: false, intent: .defaultIntent),
+              let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)
+        else { throw WriteError() }
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else { throw WriteError() }
+    }
+
+    // MARK: Original wallpaper
+
+    private static var recordURL: URL {
+        AppPaths.cacheDirectory.appendingPathComponent(WallpaperMirrorRules.originalRecordName)
+    }
+
+    private static func wallpaper(_ url: URL, options: [NSWorkspace.DesktopImageOptionKey: Any]?) -> WallpaperMirrorRules.Wallpaper {
+        .init(url: url.absoluteString,
+              scaling: (options?[.imageScaling] as? NSNumber)?.intValue,
+              allowClipping: (options?[.allowClipping] as? NSNumber)?.boolValue)
+    }
+
+    private func recordOriginal(_ current: [CGDirectDisplayID: WallpaperMirrorRules.Wallpaper]) {
+        let existing = Self.loadRecord() ?? .init()
+        let updated = WallpaperMirrorRules.updatedRecord(existing, current: current, stillsFolder: stillsFolder)
+        guard updated != existing else { return }
+        do {
+            try FileManager.default.createDirectory(at: AppPaths.cacheDirectory, withIntermediateDirectories: true)
+            try JSONEncoder().encode(updated).write(to: Self.recordURL, options: .atomic)
+            logger.info("Recorded the user's wallpaper for restore")
+        } catch {
+            logger.error("Could not record the user's wallpaper: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    private static func loadRecord() -> WallpaperMirrorRules.OriginalRecord? {
+        guard let data = try? Data(contentsOf: recordURL) else { return nil }
+        return try? JSONDecoder().decode(WallpaperMirrorRules.OriginalRecord.self, from: data)
+    }
+
+    /// `restore-wallpaper`: puts back the recorded wallpapers, then forgets them. Returns an exit code.
+    static func restore() -> Int32 {
+        guard let record = loadRecord() else {
+            print("No recorded wallpaper; nothing to restore.")
+            return ExitCode.success
+        }
+        var failed = false
+        for screen in NSScreen.screens {
+            guard let displayID = screen.displayID, let wallpaper = record.wallpaper(for: displayID),
+                  let url = URL(string: wallpaper.url) else { continue }
+            var options: [NSWorkspace.DesktopImageOptionKey: Any] = [:]
+            if let scaling = wallpaper.scaling { options[.imageScaling] = NSNumber(value: scaling) }
+            if let allowClipping = wallpaper.allowClipping { options[.allowClipping] = NSNumber(value: allowClipping) }
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                print("Display \(displayID): \(url.path) no longer exists; left unchanged.")
+                continue
+            }
+            do {
+                try NSWorkspace.shared.setDesktopImageURL(url, for: screen, options: options)
+                print("Display \(displayID): restored \(url.path)")
+            } catch {
+                failed = true
+                print("Display \(displayID): could not restore \(url.path): \(error.localizedDescription)")
+            }
+        }
+        if failed { return ExitCode.restoreFailed }
+        try? FileManager.default.removeItem(at: recordURL)
+        return ExitCode.success
+    }
+}

@@ -23,6 +23,8 @@ case .success(let arguments):
         // The check command needs config and location code from Milestone 3 (task 3.4).
         FileHandle.standardError.write(Data("\(AppInfo.executableName): check is not implemented yet\n".utf8))
         exit(ExitCode.badUsage)
+    case .restoreWallpaper:
+        exit(WallpaperMirror.restore())
     case .run:
         let application = NSApplication.shared
         application.setActivationPolicy(.accessory)

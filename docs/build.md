@@ -41,7 +41,7 @@ mausam-live-wallpaper restore-wallpaper   put back the system wallpaper recorded
 mausam-live-wallpaper --version | --help
 ```
 
-Parse `CommandLine.arguments` by hand. Exit codes: 0 ok, 1 invalid config (`check`), 2 missing resources, 3 shader compile error, 64 bad usage.
+Parse `CommandLine.arguments` by hand. Exit codes: 0 ok, 1 invalid config (`check`) or restore failed (`restore-wallpaper`), 2 missing resources, 3 shader compile error, 64 bad usage.
 
 ```text
 Config:   /Users/me/.config/mausam-live-wallpaper/config.json (ok)
