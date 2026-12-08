@@ -24,6 +24,8 @@ final class AppCoordinator {
     private let weatherProvider = SwitchableProvider(OpenMeteoProvider())
     private lazy var weather = WeatherScheduler(provider: weatherProvider, cache: WeatherCache())
     private var latestField: FieldForecast?
+    private var latestPoint: PointForecast?
+    private let overlay = OverlayView(frame: .zero)
     private let networkMonitor = NWPathMonitor()
     /// nil until the first report.
     private var networkWasSatisfied: Bool?
@@ -118,6 +120,7 @@ final class AppCoordinator {
             mirror.startTimer { [visibility] in visibility.state.isRunning }
             manager.start()
             manager.apply(visibility.state)
+            manager.overlay = overlay
             displayManager = manager
         } else {
             logger.error("No Metal device or command queue available; no wallpaper windows created")
@@ -226,7 +229,7 @@ final class AppCoordinator {
             logger.info("Quality change takes effect after a restart until task 6.1")
             DevConsole.write("quality change takes effect after a restart (task 6.1)")
         }
-        // The overlay itself: task 5.3. batterySaver: task 6.1.
+        // batterySaver: task 6.1.
         updateStatusLine()
     }
 
@@ -241,6 +244,19 @@ final class AppCoordinator {
         } else {
             menuBar?.setStatus("Set a location in config.json")
         }
+        updateOverlay()
+    }
+
+    /// docs/visual-design.md, Overlay: shown only with `showOverlay` and a place; text refreshed with the status line.
+    private func updateOverlay() {
+        let place = effectivePlace
+        let point = latestPoint.flatMap { point in
+            place.map { RegionMath.snap($0.coordinate, spacing: budgetPlan().spacing) == point.coordinate } == true ? point : nil
+        }
+        if let place {
+            overlay.show(OverlayText.lines(place: place.displayName, point: point, status: weather.status, now: Date()))
+        }
+        overlay.setVisible((configStore?.current.showOverlay ?? false) && place != nil)
     }
 
     // MARK: Location
@@ -309,6 +325,10 @@ final class AppCoordinator {
             DevConsole.write("weather: simulating offline from launch")
         }
         weather.onField = { [weak self] field in self?.receive(field) }
+        weather.onPoint = { [weak self] point in
+            self?.latestPoint = point
+            self?.updateOverlay()
+        }
         weather.onStatusChange = { [weak self] in self?.updateStatusLine() }
         let center = NSWorkspace.shared.notificationCenter
         // Sleep cancels any fetch in flight; wake fetches if the data is overdue.

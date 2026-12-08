@@ -70,6 +70,27 @@ final class WeatherScheduler {
         return max(lastSuccess.addingTimeInterval(interval).timeIntervalSince(now), 0)
     }
 
+    /// The cached point when it is for this coordinate; a point-only fetch when the field is not due yet but
+    /// the point is missing or older than the interval (the overlay was just switched on). When the field
+    /// is due, the loop fetches both.
+    private func refreshPointIfNeeded(_ coordinate: Coordinate, settings: Settings) async {
+        let cached = await cache.latestPoint().flatMap { $0.coordinate == coordinate ? $0 : nil }
+        if let cached { onPoint?(cached) }
+        let fieldDue = Self.delayUntilDue(lastSuccess: lastSuccess, now: Date(), interval: settings.refreshInterval) == 0
+        let pointDue = cached.map { Date().timeIntervalSince($0.fetchedAt) >= settings.refreshInterval } ?? true
+        guard !fieldDue, pointDue else { return }
+        do {
+            let point = try await provider.fetchPoint(coordinate)
+            guard !Task.isCancelled else { return }
+            await cache.store(point)
+            onPoint?(point)
+            DevConsole.write("weather: fetched point forecast")
+        } catch {
+            // The next field fetch retries it.
+            logger.error("Point fetch failed (\(String(describing: error), privacy: .public))")
+        }
+    }
+
     private func run(_ settings: Settings, loadCache: Bool) async {
         if loadCache, let cached = await cache.field(for: settings.region) {
             guard !Task.isCancelled else { return }
@@ -78,6 +99,10 @@ final class WeatherScheduler {
             logger.info("Using cached field from \(cached.fetchedAt, privacy: .public)")
             DevConsole.write("weather: cached field from \(cached.fetchedAt)")
             onField?(cached)
+        }
+        if let coordinate = settings.pointCoordinate {
+            await refreshPointIfNeeded(coordinate, settings: settings)
+            guard !Task.isCancelled else { return }
         }
         var failures = 0
         while !Task.isCancelled {

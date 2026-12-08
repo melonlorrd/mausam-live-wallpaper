@@ -106,6 +106,8 @@ final class DesktopWindowController {
 
     func clearTrails() { renderer.clearTrails() }
 
+    func attachOverlay(_ overlay: OverlayView) { overlay.attach(to: metalView) }
+
     /// A paused `MTKView` draws no frames at all.
     func setRendering(_ rendering: Bool, framesPerSecond: Int) {
         if rendering { metalView.preferredFramesPerSecond = framesPerSecond }

@@ -49,6 +49,9 @@ final class DisplayManager {
     /// Called after windows were added, removed or resized for a screen change.
     var onScreensChanged: (() -> Void)?
 
+    /// The text overlay, kept on the primary display (the first screen) across screen changes.
+    var overlay: OverlayView? { didSet { attachOverlay() } }
+
     init(context: RenderContext) {
         self.context = context
     }
@@ -185,7 +188,13 @@ final class DisplayManager {
                 applyState(to: controller)
             }
         }
+        attachOverlay()
         reportOcclusion()
         onScreensChanged?()
+    }
+
+    private func attachOverlay() {
+        guard let overlay, let primary = NSScreen.screens.first?.displayID, let controller = controllers[primary] else { return }
+        controller.attachOverlay(overlay)
     }
 }
