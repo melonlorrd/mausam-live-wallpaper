@@ -12,8 +12,8 @@ Everything per frame runs on the GPU. Particle state never travels between CPU a
 | Static textures | shared | `land_sdf`, `night_lights`; see [assets.md](assets.md) |
 | `MTKView` | 1 per display | `colorPixelFormat = .bgra8Unorm`, `framebufferOnly = true` |
 | Trail textures A/B | 1 pair per display | `.rgba16Float`, size = drawable × `trailScale` |
-| Cloud texture | 1 per display | `.rgba16Float`, size = drawable × 0.5 |
-| Glow textures | 2 per display | `.rgba16Float`, size = drawable × 0.25 |
+| Cloud texture | 1 per display | `.rgba8Unorm_srgb` (premultiplied linear, sRGB-encoded storage), size = drawable × 0.25 (task 6.2) |
+| Glow textures | 2 per display | `.rg11b10Float`, size = drawable × 0.25 (task 6.2) |
 
 ## Per-frame order
 
@@ -25,7 +25,7 @@ Every display's `MTKView` draws on its own; the **first display to draw in a fra
 For each display:
 3. Trail pass:  trailPrev × fade → trailNext; then draw particle segments into trailNext.
 4. Cloud pass:  render clouds into the cloud texture.
-5. Glow pass:   downsample trailNext → glow, blur horizontally, blur vertically.
+5. Glow pass:   blur trailNext horizontally into glow at quarter size (downsampling as it reads), then vertically.
 6. Composite:   draw into the drawable.
 7. Swap particle buffers and per-display trail textures.
 ```

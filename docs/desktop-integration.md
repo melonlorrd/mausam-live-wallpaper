@@ -18,7 +18,7 @@ window.contentView = metalView          // MTKView
 window.orderFront(nil)                  // never makeKey / activate
 ```
 
-`MTKView` settings: `colorPixelFormat = .bgra8Unorm`, `framebufferOnly = true`, `enableSetNeedsDisplay = false`, `preferredFramesPerSecond` from `RenderState`, `isPaused` per the per-frame order in [rendering.md](rendering.md#per-frame-order). `autoResizeDrawable = true`.
+`MTKView` settings: `colorPixelFormat = .bgra8Unorm`, `framebufferOnly = true`, `enableSetNeedsDisplay = false`, `autoResizeDrawable = true`. `isPaused` stays true: frames come from the view's own `displayLink(target:selector:)` with `preferredFrameRateRange` fixed at the `RenderState` frame rate, paused with the render state (task 6.2: MTKView's link fires on every refresh, 120 Hz on ProMotion, and skips to reach 30 fps). `preferredFramesPerSecond` still carries the rate to the renderer's step timing.
 
 If testing shows icons drawn **under** our window, try `CGWindowLevelForKey(.desktopWindow) + 1` and `CGWindowLevelForKey(.desktopIconWindow) - 1` and record the result in [overview.md](overview.md).
 

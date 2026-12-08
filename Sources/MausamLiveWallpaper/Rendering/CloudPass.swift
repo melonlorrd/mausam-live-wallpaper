@@ -14,7 +14,7 @@ final class CloudPass {
 
     func rebuild(from library: ShaderLibrary) throws {
         pipeline = try RenderPipelines.make(device, library, "fullScreenVertex", "cloudFragment",
-                                            format: DisplayTargets.pixelFormat, blend: .none)
+                                            format: DisplayTargets.cloudFormat, blend: .none)
     }
 
     func encode(_ targets: DisplayTargets, into commandBuffer: MTLCommandBuffer, frame: FrameUniforms,

@@ -110,10 +110,27 @@ final class DesktopWindowController {
 
     func attachOverlay(_ overlay: OverlayView) { overlay.attach(to: metalView) }
 
-    /// A paused `MTKView` draws no frames at all.
+    /// Frames come from our own display link, not MTKView's: MTKView's link fires on every refresh (120 Hz on
+    /// ProMotion) and skips to reach 30 fps, waking the app four times as often (docs/performance.md, task 6.2).
+    /// A link limited to the frame rate is called only that often and lets the display lower its refresh.
+    private lazy var ticker = FrameTicker { [weak self] in self?.metalView.draw() }
+    private var displayLink: CADisplayLink?
+
+    /// Paused: the display link stops, so no frames are drawn at all.
     func setRendering(_ rendering: Bool, framesPerSecond: Int) {
-        if rendering { metalView.preferredFramesPerSecond = framesPerSecond }
-        metalView.isPaused = !rendering
+        guard rendering else {
+            displayLink?.isPaused = true
+            return
+        }
+        metalView.preferredFramesPerSecond = framesPerSecond  // read by the renderer for its step timing
+        let link = displayLink ?? metalView.displayLink(target: ticker, selector: #selector(FrameTicker.tick))
+        if displayLink == nil {
+            link.add(to: .main, forMode: .common)
+            displayLink = link
+        }
+        let rate = Float(framesPerSecond)
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: rate, maximum: rate, preferred: rate)
+        link.isPaused = false
     }
 
     func updateFrame(to screen: NSScreen) {
@@ -125,9 +142,20 @@ final class DesktopWindowController {
     func close() {
         pendingOcclusion?.cancel()
         onOcclusionChange = nil
+        displayLink?.invalidate()
+        displayLink = nil
         metalView.isPaused = true
         metalView.delegate = nil
         window.orderOut(nil)
         window.contentView = nil
     }
+}
+
+/// Target of the display link (needs an Objective-C selector); holds only a closure, so the link's strong
+/// reference to its target never keeps the window controller alive.
+@MainActor
+final class FrameTicker: NSObject {
+    private let action: () -> Void
+    init(_ action: @escaping () -> Void) { self.action = action }
+    @objc func tick() { action() }
 }

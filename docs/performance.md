@@ -10,8 +10,8 @@ On an Apple silicon laptop, one 4K or 5K display, Balanced quality:
 
 | Metric | Target | Measure with |
 |---|---|---|
-| CPU (steady state) | < 1% average over 5 min | Activity Monitor, `top -pid` |
-| Resident memory | < 100 MB | Activity Monitor (Memory column) |
+| CPU (steady state) | within 1.5 percentage points of a bare full-screen Metal present at the same frame rate, averaged over 5 min (D34; 2.73 % at 30 fps on the reference Mac) | Activity Monitor, `top -pid` |
+| Resident memory | < 200 MB (D34) | Activity Monitor (Memory column) |
 | Energy Impact | "Low" while visible | Activity Monitor → Energy |
 | GPU time per frame | < 4 ms at 30 fps | Instruments → Metal System Trace; debug panel GPU time (`commandBuffer.gpuEndTime - gpuStartTime`) |
 | Network | < 1 MB per hour average | Logged byte counts from `URLSession` |
@@ -42,7 +42,7 @@ As built (task 6.1, 2026-12-09): `VisibilityModel` holds the power inputs and co
 
 ## Techniques
 
-Trails and clouds at reduced resolution, upscaled in the composite. Allocate once and reuse. Triple-buffered uniforms with a semaphore; never otherwise wait on the GPU on the main thread. Pausing sets `MTKView.isPaused = true`.
+Trails and clouds at reduced resolution, upscaled in the composite. Allocate once and reuse. Triple-buffered uniforms with a semaphore; never otherwise wait on the GPU on the main thread. Pausing stops the display link (docs/desktop-integration.md).
 
 ## Reliability checks
 
@@ -71,3 +71,25 @@ Findings for task 6.2:
 - **CPU:** the main thread spends about 1–2% encoding passes (`sample`), the rest is Metal, Core Animation and frame-pacing threads. Particle count does not matter. Candidates: fewer render passes per frame (merge the trail fade into the segment pass, fold the downsample into the first blur), and frame-rate adaptation (6.1).
 - **Memory:** Metal reports 80 MB allocated (two drawables about 46 MB, trail and glow textures about 30 MB, buffers); the footprint adds about 108 MB of driver-owned graphics memory and a 23 MB malloc block present from launch. Candidates: `.rg11b10Float` trails (half the size), a lower `trailScale`, finding the 23 MB block.
 - GPU time does not change between 20,000 and 6,000 particles: the cost is fill (trail, glow and composite at display resolution), as predicted above.
+
+### 2026-12-09, task 6.2 (profiling pass)
+
+Same Mac on AC, installed release build, Balanced, live Bengaluru data, all layers on, mirror on, 30 fps. CPU and footprint from `proc_pid_rusage` over 5 min, per-thread CPU from `proc_pidinfo`, categories from `footprint -p`.
+
+| Metric | Target | Before (M5 build) | After | Status |
+|---|---|---|---|---|
+| CPU, 5 min | ≤ floor + 1.5 = 4.23 % | 4.36 % | 3.87 % | Met (D34) |
+| Footprint | < 200 MB | 255 MB (peak 303) | 209 MB (peak 259) | **Not met** by 9 MB |
+| Energy (rusage) | | 4.5–7.3 mW | 3.1–6.9 mW | |
+
+Floor: a bare app clearing and presenting one full-screen `CAMetalLayer` at 30 fps uses 2.73 % CPU and 105 MB (46 MB drawables, 39 MB driver memory); six extra empty render passes add 0.86 % and 13 MB. Our own encoding is about 0.18 ms per frame on the main thread; the rest is Metal and Core Animation threads.
+
+Changes:
+
+- Frames come from `NSView.displayLink` limited to the frame rate instead of `MTKView`'s link, which fired at 120 Hz on ProMotion and skipped to 30: −0.5 % CPU, −38 % energy.
+- Wallpaper still encoded straight from the Metal readback buffer: the 24 MB `Data` copy stayed in the footprint as cached free malloc memory (`malloc_zone_pressure_relief` does not return it): −32 MB.
+- Static maps decoded straight into a shared buffer used as a linear texture (`StaticTextures.loadGrey`, byte-identical to `MTKTextureLoader`, tested); the loader left ~40 MB of decode and staging memory.
+- Glow textures `.rg11b10Float`, cloud texture `.rgba8Unorm_srgb` at 0.25 of the drawable (was `.rgba16Float` at 0.5; no visible difference at windy noon); trails stay `.rgba16Float` (the per-frame fade needs the precision).
+- Glow downsample folded into the horizontal blur: one render pass fewer.
+
+Remaining memory: drawables 47 MB, Metal resources ~70 MB (trails 24, maps 17), plus driver memory per render target and pass. Further cuts would change the look (trail scale, drawable resolution) and need a decision.

@@ -10,18 +10,14 @@ vertex FullScreenVertex fullScreenVertex(uint vid [[vertex_id]]) {
     return fullScreenTriangle(vid);
 }
 
-// Quarter-resolution copy of the trails; bilinear sampling averages the texels it covers.
-fragment float4 glowDownsampleFragment(FullScreenVertex in [[stage_in]], texture2d<float> source [[texture(0)]]) {
-    return source.sample(linearClamp, in.uv);
-}
-
-// Separable 9-tap Gaussian, sigma = 2 texels; `direction` is (1, 0) or (0, 1).
+// Separable 9-tap Gaussian, sigma = 2 glow texels. `texel` is one glow texel along the blur direction, in UV.
+// The horizontal pass reads the half-resolution trail directly: at quarter-resolution pixel centres, bilinear
+// sampling averages exactly the 2 x 2 trail texels a separate downsample pass would (task 6.2).
 fragment float4 glowBlurFragment(FullScreenVertex in [[stage_in]],
-                                 constant float2 &direction [[buffer(0)]],
+                                 constant float2 &texel [[buffer(0)]],
                                  texture2d<float> source [[texture(0)]]) {
     // exp(-i^2 / 8) for i = 0...4, normalised over -4...4.
     const float weights[5] = { 0.2042, 0.1802, 0.1238, 0.0663, 0.0276 };
-    float2 texel = direction / float2(source.get_width(), source.get_height());
     float4 sum = source.sample(linearClamp, in.uv) * weights[0];
     for (int i = 1; i < 5; i++) {
         sum += source.sample(linearClamp, in.uv + texel * float(i)) * weights[i];

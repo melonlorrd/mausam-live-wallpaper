@@ -68,9 +68,7 @@ final class WallpaperMirror {
             logger.error("Display \(displayID): could not render a still")
             return
         }
-        let signature = frame.withUnsafeBytes {
-            WallpaperMirrorRules.signature(bgra: $0, width: width, height: height, bytesPerRow: width * 4)
-        }
+        let signature = WallpaperMirrorRules.signature(bgra: frame.bytes, width: width, height: height, bytesPerRow: width * 4)
         if let previous = lastStills[displayID], previous.width == width, previous.height == height,
            WallpaperMirrorRules.difference(previous.signature, signature) < WallpaperMirrorRules.minimumDifference {
             DevConsole.write("display \(displayID): frame unchanged since last still, skipped (\(reason))")
@@ -102,10 +100,19 @@ final class WallpaperMirror {
         }
     }
 
-    /// Draws one frame into a private texture and copies it to a CPU-readable buffer; the texture and
-    /// buffer live only for this call.
+    /// A rendered still in a shared Metal buffer. It is read in place (signature, PNG encoding) and never
+    /// copied to the heap: malloc keeps freed 24 MB blocks cached in the footprint (task 6.2), while the
+    /// buffer's memory goes back to the system when it is released.
+    struct Still: @unchecked Sendable {  // read-only once rendered
+        let buffer: MTLBuffer
+        let length: Int
+        var bytes: UnsafeRawBufferPointer { UnsafeRawBufferPointer(start: buffer.contents(), count: length) }
+    }
+
+    /// Draws one frame into a private texture and copies it to a CPU-readable buffer; the texture lives
+    /// only for this call.
     private func renderFrame(width: Int, height: Int, uniforms: FrameUniforms,
-                             targets: (trail: MTLTexture, glow: MTLTexture, cloud: MTLTexture)) async -> Data? {
+                             targets: (trail: MTLTexture, glow: MTLTexture, cloud: MTLTexture)) async -> Still? {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: DesktopWindowController.pixelFormat, width: width, height: height, mipmapped: false)
         descriptor.usage = .renderTarget
@@ -139,16 +146,16 @@ final class WallpaperMirror {
             commandBuffer.commit()
         }
         guard commandBuffer.status == .completed else { return nil }
-        return Data(bytes: readback.contents(), count: bytesPerRow * height)
+        return Still(buffer: readback, length: bytesPerRow * height)
     }
 
     private nonisolated static func writePNG(
-        _ bgra: Data, width: Int, height: Int, colorSpace: CGColorSpace?, to url: URL
+        _ still: Still, width: Int, height: Int, colorSpace: CGColorSpace?, to url: URL
     ) throws {
         struct WriteError: Error {}
         // BGRA in memory is 32-bit little-endian ARGB; alpha is always 1.
         let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-        guard let provider = CGDataProvider(data: bgra as CFData),
+        guard let provider = CGDataProvider(dataInfo: nil, data: still.buffer.contents(), size: still.length, releaseData: { _, _, _ in }),
               let space = colorSpace,
               let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
                                   bytesPerRow: width * 4, space: space, bitmapInfo: bitmapInfo, provider: provider,

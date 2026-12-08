@@ -2,13 +2,18 @@ import CoreGraphics
 import Metal
 import os
 
-/// Per-display textures (docs/rendering.md, Objects): trail A/B at drawable x trailScale and glow A/B at
-/// drawable x 0.25, all `.rgba16Float`. Allocated only when the drawable size changes, never in a frame.
+/// Per-display textures (docs/rendering.md, Objects): trail A/B at drawable x trailScale (`.rgba16Float`: the
+/// per-frame fade needs the precision), glow A/B at drawable x 0.25 and clouds at x 0.5 in 4-byte formats
+/// (rebuilt every frame, no feedback; task 6.2). Allocated only when the drawable size changes, never in a frame.
 @MainActor
 final class DisplayTargets {
     static let pixelFormat = MTLPixelFormat.rgba16Float
+    /// Glow is RGB only.
+    static let glowFormat = MTLPixelFormat.rg11b10Float
+    /// Premultiplied linear RGBA stored sRGB-encoded, so dark cloud tones keep 8-bit precision.
+    static let cloudFormat = MTLPixelFormat.rgba8Unorm_srgb
     static let glowScale = 0.25
-    static let cloudScale = 0.5
+    static let cloudScale = 0.25
 
     private(set) var previous: MTLTexture
     private(set) var next: MTLTexture
@@ -29,9 +34,9 @@ final class DisplayTargets {
     var needsClear = true
 
     init?(device: MTLDevice, drawableWidth: Int, drawableHeight: Int, trailScale: Double) {
-        func make(_ scale: Double) -> MTLTexture? {
+        func make(_ scale: Double, _ format: MTLPixelFormat = Self.pixelFormat) -> MTLTexture? {
             let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-                pixelFormat: Self.pixelFormat,
+                pixelFormat: format,
                 width: max(Int((Double(drawableWidth) * scale).rounded()), 1),
                 height: max(Int((Double(drawableHeight) * scale).rounded()), 1),
                 mipmapped: false)
@@ -40,8 +45,8 @@ final class DisplayTargets {
             return device.makeTexture(descriptor: descriptor)
         }
         guard let a = make(trailScale), let b = make(trailScale),
-              let glowA = make(Self.glowScale), let glowB = make(Self.glowScale),
-              let cloud = make(Self.cloudScale) else { return nil }
+              let glowA = make(Self.glowScale, Self.glowFormat), let glowB = make(Self.glowScale, Self.glowFormat),
+              let cloud = make(Self.cloudScale, Self.cloudFormat) else { return nil }
         (previous, next, self.glowA, self.glowB, self.cloud) = (a, b, glowA, glowB, cloud)
         // Clouds are drawn completely each frame; clearing keeps transparent where no layer covers.
         cloudPass = Self.pass(cloud, clear: true)

@@ -5,7 +5,6 @@ import Metal
 final class CompositePass {
     private let device: MTLDevice
     private let drawableFormat: MTLPixelFormat
-    private var downsamplePipeline: MTLRenderPipelineState?
     private var blurPipeline: MTLRenderPipelineState?
     private var compositePipeline: MTLRenderPipelineState?
 
@@ -14,35 +13,33 @@ final class CompositePass {
         self.drawableFormat = drawableFormat
     }
 
-    var isReady: Bool { downsamplePipeline != nil && blurPipeline != nil && compositePipeline != nil }
+    var isReady: Bool { blurPipeline != nil && compositePipeline != nil }
 
     func rebuild(from library: ShaderLibrary) throws {
-        let downsample = try RenderPipelines.make(device, library, "fullScreenVertex", "glowDownsampleFragment",
-                                                  format: DisplayTargets.pixelFormat, blend: .none)
         let blur = try RenderPipelines.make(device, library, "fullScreenVertex", "glowBlurFragment",
-                                            format: DisplayTargets.pixelFormat, blend: .none)
+                                            format: DisplayTargets.glowFormat, blend: .none)
         let composite = try RenderPipelines.make(device, library, "fullScreenVertex", "compositeFragment",
                                                  format: drawableFormat, blend: .none)
-        (downsamplePipeline, blurPipeline, compositePipeline) = (downsample, blur, composite)
+        (blurPipeline, compositePipeline) = (blur, composite)
     }
 
-    /// trail -> glowA (quarter size), blur horizontally into glowB, vertically back into glowA.
+    /// Blur the trail horizontally into glowB (quarter size, downsampling as it reads), then vertically into
+    /// glowA. Two passes; the separate downsample pass was folded in (task 6.2).
     func encodeGlow(from trail: MTLTexture, into targets: DisplayTargets, commandBuffer: MTLCommandBuffer) {
-        guard let downsamplePipeline, let blurPipeline else { return }
-        func pass(_ pipeline: MTLRenderPipelineState, source: MTLTexture, descriptor: MTLRenderPassDescriptor,
-                  direction: SIMD2<Float>?) {
+        guard let blurPipeline else { return }
+        // One glow texel in UV; the same for both passes, whatever the source's resolution.
+        let glowSize = SIMD2<Float>(Float(targets.glowA.width), Float(targets.glowA.height))
+        func pass(source: MTLTexture, descriptor: MTLRenderPassDescriptor, direction: SIMD2<Float>) {
             guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else { return }
-            encoder.setRenderPipelineState(pipeline)
+            encoder.setRenderPipelineState(blurPipeline)
             encoder.setFragmentTexture(source, index: 0)
-            if var direction {
-                encoder.setFragmentBytes(&direction, length: MemoryLayout<SIMD2<Float>>.stride, index: 0)
-            }
+            var texel = direction / glowSize
+            encoder.setFragmentBytes(&texel, length: MemoryLayout<SIMD2<Float>>.stride, index: 0)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             encoder.endEncoding()
         }
-        pass(downsamplePipeline, source: trail, descriptor: targets.glowAPass, direction: nil)
-        pass(blurPipeline, source: targets.glowA, descriptor: targets.glowBPass, direction: SIMD2(1, 0))
-        pass(blurPipeline, source: targets.glowB, descriptor: targets.glowAPass, direction: SIMD2(0, 1))
+        pass(source: trail, descriptor: targets.glowBPass, direction: SIMD2(1, 0))
+        pass(source: targets.glowB, descriptor: targets.glowAPass, direction: SIMD2(0, 1))
     }
 
     /// Background, trails, glow, vignette, scene fade and dithering, into the current render pass.
