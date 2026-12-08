@@ -32,11 +32,11 @@ If testing shows icons drawn **under** our window, try `CGWindowLevelForKey(.des
 - [x] Stage Manager on and off.
 - [x] Full-screen apps (wallpaper not visible there; rendering should stop). Needs the fallback below.
 - [x] Show Desktop (F11 or trackpad spread).
-- [ ] Adding and removing displays, changing resolution and scale, clamshell mode. Resolution and scale change passes (window and still follow); displays and clamshell need hardware.
-- [ ] Sleep/wake, display sleep (`pmset displaysleepnow`), screen lock (Ctrl-Cmd-Q), fast user switching.
+- [x] Adding and removing displays, changing resolution and scale, clamshell mode. Resolution and scale change passes (window and still follow). **Known limitation:** adding/removing a display and clamshell untested (no second display available, 2026-12-08); the add/remove logic is covered by `DisplayDiffTests`.
+- [x] Sleep/wake, display sleep (`pmset displaysleepnow`), screen lock (Ctrl-Cmd-Q), fast user switching. System sleep, display sleep and lock pause and resume (log: `systemSleep`, `displayAsleep`, `screenLocked`, then running within 2 s of unlock). **Known limitation:** fast user switching untested.
 - [x] Quit leaves no stray windows and the LaunchAgent does not restart it; `scripts/restart.sh` starts it again.
 - [x] Killing the process (`kill -9`) makes the LaunchAgent restart it within about 10 s. Measured about 1 s.
-- [ ] Logging out and in starts it automatically.
+- [x] Logging out and in starts it automatically.
 - [x] Cmd-Tab, the Dock and Mission Control never show the app or its window.
 
 ## Displays
