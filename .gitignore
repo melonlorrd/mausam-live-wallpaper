@@ -1,0 +1,29 @@
+# SwiftPM / build output
+.build/
+.swiftpm/
+Tools/**/.build/
+Tools/**/input/
+*.o
+*.dSYM/
+
+# Xcode (if a package is ever opened in Xcode)
+xcuserdata/
+DerivedData/
+*.xcuserstate
+
+# macOS
+.DS_Store
+._*
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*~
+
+# Local agent settings
+.claude/settings.local.json
+
+# Logs and profiling
+*.log
+*.trace

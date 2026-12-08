@@ -1,0 +1,102 @@
+import AppKit
+import MetalKit
+import os
+
+/// One borderless window per screen, at desktop level, showing an `MTKView`.
+/// Configuration follows docs/desktop-integration.md (Window configuration).
+@MainActor
+final class DesktopWindowController {
+    private let logger = Logger(subsystem: AppInfo.loggerSubsystem, category: "desktop")
+    private let window: NSWindow
+    private let metalView: MTKView
+    private let renderer: PlaceholderGradientRenderer
+
+    init?(screen: NSScreen, device: MTLDevice) {
+        let metalView = MTKView(frame: CGRect(origin: .zero, size: screen.frame.size), device: device)
+        metalView.colorPixelFormat = .bgra8Unorm
+        metalView.framebufferOnly = true
+        metalView.enableSetNeedsDisplay = false
+        metalView.autoResizeDrawable = true
+        metalView.preferredFramesPerSecond = 30
+        metalView.isPaused = true  // DisplayManager starts it according to RenderState
+
+        guard let renderer = PlaceholderGradientRenderer(device: device, pixelFormat: metalView.colorPixelFormat) else {
+            return nil
+        }
+        metalView.delegate = renderer
+
+        let window = NSWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)))
+        window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        window.ignoresMouseEvents = true
+        window.isOpaque = true
+        window.backgroundColor = .black
+        window.hasShadow = false
+        window.isReleasedWhenClosed = false
+        window.setFrame(screen.frame, display: true)
+        window.contentView = metalView
+        window.orderFront(nil)  // never makeKey or activate
+
+        self.window = window
+        self.metalView = metalView
+        self.renderer = renderer
+        logger.info("Desktop window created, frame \(NSStringFromRect(screen.frame), privacy: .public)")
+    }
+
+    /// How long a window must stay occluded before rendering stops. Mission Control and Space
+    /// transitions flip the state several times within a fraction of a second (decision D30).
+    static let occlusionGrace: Duration = .seconds(1)
+
+    /// Starts false: `occlusionState` is empty until AppKit has reported once, which must not count as covered.
+    /// Becomes true only after `occlusionGrace` of continuous occlusion, and false immediately.
+    private(set) var isOccluded = false
+    var onOcclusionChange: (() -> Void)?
+    private var pendingOcclusion: Task<Void, Never>?
+
+    var isRawOccluded: Bool { !window.occlusionState.contains(.visible) }
+
+    /// Call from `didChangeOcclusionStateNotification`.
+    func refreshOcclusion() {
+        if !isRawOccluded {
+            pendingOcclusion?.cancel()
+            pendingOcclusion = nil
+            setOccluded(false)
+        } else if !isOccluded, pendingOcclusion == nil {
+            pendingOcclusion = Task { [weak self] in
+                try? await Task.sleep(for: Self.occlusionGrace)
+                guard let self, !Task.isCancelled else { return }
+                self.pendingOcclusion = nil
+                if self.isRawOccluded { self.setOccluded(true) }
+            }
+        }
+    }
+
+    private func setOccluded(_ occluded: Bool) {
+        guard occluded != isOccluded else { return }
+        isOccluded = occluded
+        onOcclusionChange?()
+    }
+
+    var frameCount: Int { renderer.frameCount }
+
+    /// A paused `MTKView` draws no frames at all.
+    func setRendering(_ rendering: Bool, framesPerSecond: Int) {
+        if rendering { metalView.preferredFramesPerSecond = framesPerSecond }
+        metalView.isPaused = !rendering
+    }
+
+    func updateFrame(to screen: NSScreen) {
+        guard window.frame != screen.frame else { return }
+        window.setFrame(screen.frame, display: true)
+        logger.info("Desktop window resized to \(NSStringFromRect(screen.frame), privacy: .public)")
+    }
+
+    func close() {
+        pendingOcclusion?.cancel()
+        onOcclusionChange = nil
+        metalView.isPaused = true
+        metalView.delegate = nil
+        window.orderOut(nil)
+        window.contentView = nil
+    }
+}
