@@ -26,6 +26,9 @@ final class AppCoordinator {
     private var latestField: FieldForecast?
     private var latestPoint: PointForecast?
     private let overlay = OverlayView(frame: .zero)
+    private lazy var about = AboutWindowController { [weak self] in
+        self?.configStore?.url.path ?? ConfigStore.configURL(environment: ProcessInfo.processInfo.environment, home: FileManager.default.homeDirectoryForCurrentUser).path
+    }
     private let networkMonitor = NWPathMonitor()
     /// nil until the first report.
     private var networkWasSatisfied: Bool?
@@ -59,6 +62,7 @@ final class AppCoordinator {
             openConfig: { [weak self] in self?.openConfig() },
             revealConfig: { [weak self] in self?.revealConfig() },
             reloadConfig: { [weak self] in self?.configStore?.reload() },
+            showAbout: { [weak self] in self?.about.show() },
             showDebugPanel: dev ? { [weak self] in self?.showDebugPanel() } : nil,
             quit: { [weak self] in self?.quit() }
         ))

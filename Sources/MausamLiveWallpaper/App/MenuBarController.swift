@@ -9,6 +9,7 @@ final class MenuBarController {
         var openConfig: () -> Void
         var revealConfig: () -> Void
         var reloadConfig: () -> Void
+        var showAbout: () -> Void
         /// Given only with `--dev`.
         var showDebugPanel: (() -> Void)?
         var quit: () -> Void
@@ -38,8 +39,9 @@ final class MenuBarController {
         menu.addItem(item("Open Config File", #selector(openConfig)))
         menu.addItem(item("Reveal Config in Finder", #selector(revealConfig)))
         menu.addItem(item("Reload Config", #selector(reloadConfig)))
+        menu.addItem(.separator())
+        menu.addItem(item("About \(AppInfo.name)", #selector(showAbout)))
         if actions.showDebugPanel != nil {
-            menu.addItem(.separator())
             menu.addItem(item("Debug Panel...", #selector(showDebugPanel)))
         }
         menu.addItem(.separator())
@@ -68,6 +70,7 @@ final class MenuBarController {
     @objc private func openConfig() { actions.openConfig() }
     @objc private func revealConfig() { actions.revealConfig() }
     @objc private func reloadConfig() { actions.reloadConfig() }
+    @objc private func showAbout() { actions.showAbout() }
     @objc private func showDebugPanel() { actions.showDebugPanel?() }
     @objc private func quit() { actions.quit() }
 }

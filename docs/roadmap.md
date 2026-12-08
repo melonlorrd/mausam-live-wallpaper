@@ -70,7 +70,7 @@ Goal: the wind look, driven by synthetic data.
 |---|---|---|
 | 6.1 | Quality presets; battery, Low Power Mode and thermal adaptation | Manual: Behaviour matches the table in [performance.md](performance.md) |
 | 6.2 | Profiling pass | Every target in [performance.md](performance.md) met; numbers recorded in the PR |
-| 6.3 | Reliability runs | 24 h run without memory growth; 10 sleep/wake cycles; display hot-plug; network loss |
+| 6.3 | Reliability runs | **Not run** (maintainer, 2026-12-09): no 24 h run, sleep/wake cycles, hot-plug (no second display) or hour-long network loss; known limitation. Covered only by earlier spot checks (sleep/wake in 1.x, simulated offline in 4.x). 24 h run without memory growth; 10 sleep/wake cycles; display hot-plug; network loss |
 
 ## Milestone 7: Polish
 
