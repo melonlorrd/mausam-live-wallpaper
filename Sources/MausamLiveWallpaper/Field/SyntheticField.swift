@@ -46,8 +46,7 @@ enum SyntheticField {
         /// `H = round((W / aspect) / s) · s`, at least `4 s`; `W` rounded to a multiple of `s`.
         init(width: Double, spacing: Double, aspect: Double) {
             self.spacing = spacing
-            self.width = (width / spacing).rounded() * spacing
-            self.height = max(((self.width / aspect) / spacing).rounded() * spacing, 4 * spacing)
+            (self.width, self.height) = RegionMath.size(width: width, spacing: spacing, aspect: aspect)
         }
 
         /// Map-space position of a grid point, x east and y north, origin at the region centre.
