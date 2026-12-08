@@ -2,7 +2,7 @@
 
 Native macOS live wallpaper rendering real wind and clouds around a configured place with Metal. Single SwiftPM executable (no `.app`), started by a user LaunchAgent, configured by `~/.config/mausam-live-wallpaper/config.json`.
 
-**State:** Milestones 1-3 done (2026-12-09). M1: second display, clamshell, fast user switching are known limitations. M2: D32 particle look. M3: regions, sun, config file, geocoder + `check`, assets (D33), land/coast/lights, region-change fade. Open for 6.2: CPU 3.8% (target < 1%), footprint 213 MB (target < 100 MB); for 5.4: windy night and daylight scenes exceed the 0.25 luminance limit. M4: 4.1-4.2 done (WindMath, FieldTiming, RequestBudget, OpenMeteoProvider). The app grid adopts the budget plan in 4.4. Next: 4.3 WeatherCache in [docs/roadmap.md](docs/roadmap.md).
+**State:** Milestones 1-3 done (2026-12-09). M1: second display, clamshell, fast user switching are known limitations. M2: D32 particle look. M3: regions, sun, config file, geocoder + `check`, assets (D33), land/coast/lights, region-change fade. Open for 6.2: CPU 3.8% (target < 1%), footprint 213 MB (target < 100 MB); for 5.4: windy night and daylight scenes exceed the 0.25 luminance limit. M4: 4.1-4.3 done (WindMath, FieldTiming, RequestBudget, OpenMeteoProvider, WeatherCache). The app grid adopts the budget plan in 4.4. Next: 4.4 fetch schedule in [docs/roadmap.md](docs/roadmap.md).
 
 ## Workflow
 
