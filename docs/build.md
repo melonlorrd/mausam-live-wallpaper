@@ -37,6 +37,7 @@ A change is done only when build and test pass with zero new warnings.
 mausam-live-wallpaper              run the wallpaper (LaunchAgent)
 mausam-live-wallpaper --dev        shader hot reload + Debug Panel menu item + FPS/GPU time in overlay
 mausam-live-wallpaper check        validate config, resolve location, print region, exit
+mausam-live-wallpaper restore-wallpaper   put back the system wallpaper recorded before the first mirror (D31), exit
 mausam-live-wallpaper --version | --help
 ```
 
@@ -58,7 +59,7 @@ POSIX `sh`, `set -eu`, macOS tools only, never `sudo`.
 | `build.sh` | `swift build -c release`; prints binary path |
 | `run-dev.sh` | Boots out the installed LaunchAgent if running (says so), then `swift run mausam-live-wallpaper --dev` in the foreground |
 | `install.sh` | Steps below; re-running upgrades in place |
-| `uninstall.sh` | Boot out and remove LaunchAgent and installed files; keeps config and caches unless `--purge` |
+| `uninstall.sh` | Boot out the LaunchAgent, run `mausam-live-wallpaper restore-wallpaper`, remove LaunchAgent and installed files; keeps config and caches unless `--purge` |
 | `restart.sh` | `launchctl kickstart -k gui/$(id -u)/com.example.mausam-live-wallpaper` |
 
 `install.sh`: build release; `INSTALL_DIR=$HOME/.local/share/mausam-live-wallpaper`, recreate it, copy binary and `Resources/`; symlink `$HOME/.local/bin/mausam-live-wallpaper`; fill the template (`@EXECUTABLE@`, `@LOG@` = `$HOME/Library/Logs/mausam-live-wallpaper.log`) into `~/Library/LaunchAgents/com.example.mausam-live-wallpaper.plist`; `launchctl bootout ... || true` then `launchctl bootstrap gui/$(id -u) <plist>`; run `mausam-live-wallpaper check` and print the config path.

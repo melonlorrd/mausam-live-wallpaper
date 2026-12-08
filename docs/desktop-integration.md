@@ -63,4 +63,12 @@ With multiple displays, pause only the views whose windows are occluded; the sim
 
 ## System wallpaper
 
-The real system wallpaper shows briefly whenever our window is absent (login, Mission Control thumbnails, transitions). README tells users to set it to a dark solid colour (for example `#05080F`). The app does not change it.
+The system wallpaper shows whenever our window is absent: Mission Control thumbnails of other Spaces (always, since thumbnails exclude `.canJoinAllSpaces` windows), login before launch, crash restarts. Space switching and the current Space in Mission Control show our window (verified). So the app mirrors itself into the system wallpaper (D31):
+
+- **Capture:** `WallpaperMirror` (`@MainActor`) renders one frame per display into an offscreen texture at display pixel size, outside the render loop, then reads it back and encodes PNG off the main actor (`CGImageDestination`). No Screen Recording permission needed.
+- **When:** every 5 min while rendering, plus on pause, quit (before `exit`), region change and display change. Skip if the mean per-channel difference from the last written still is below 1/255.
+- **Where:** `~/Library/Caches/mausam-live-wallpaper/wallpaper/<displayID>-a.png` / `-b.png`, alternating, because macOS caches wallpaper by path.
+- **Set:** `NSWorkspace.shared.setDesktopImageURL(_:for:options:)` per screen, options `[.imageScaling: NSImageScaling.scaleProportionallyUpOrDown, .allowClipping: true]`. Failure is logged, never fatal.
+- **Original:** before the first set, if `original-wallpaper.json` (same cache folder) does not exist, write `{displayID: url}` from `desktopImageURL(for:)`, skipping URLs already inside our cache folder. Never overwritten afterwards.
+- **Restore:** `mausam-live-wallpaper restore-wallpaper` sets each recorded URL back (screens matched by display ID; unknown screens get the first entry), deletes the record, exits 0. Called by `uninstall.sh` before files are removed.
+- `"mirrorSystemWallpaper": false`: no capture or set; nothing restored automatically.

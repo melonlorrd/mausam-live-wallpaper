@@ -41,7 +41,7 @@ Then set your location in `~/.config/mausam-live-wallpaper/config.json` (the men
 
 Save the file and the wallpaper updates. Check the setup any time with `mausam-live-wallpaper check`.
 
-For the smoothest look, set your system wallpaper to a dark solid colour such as `#05080F`. It shows briefly during Mission Control and Space transitions.
+The app sets a still of its own frame as your system wallpaper so Mission Control and login look the same as the live view. Uninstalling puts your previous wallpaper back. Turn this off with `"mirrorSystemWallpaper": false`.
 
 | Task | Command |
 |---|---|

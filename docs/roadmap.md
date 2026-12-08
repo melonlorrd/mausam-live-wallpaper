@@ -14,7 +14,8 @@ Goal: a Metal-rendered animated gradient behind the desktop icons on every displ
 | 1.4 | `VisibilityMonitor` and `RenderState`; Pause/Resume menu item | Manual: Rendering stops when covered, asleep, locked, paused (verify with a frame counter log) |
 | 1.5 | `ResourceLocator` and `ShaderLibrary`: runtime compilation with `Common.h` inlining; hot reload with `--dev` | Manual: with `scripts/run-dev.sh`, editing the gradient shader updates the desktop within 2 s; a syntax error is logged and the old shader keeps running |
 | 1.6 | Scripts and LaunchAgent: `build.sh`, `run-dev.sh`, `install.sh`, `uninstall.sh`, `restart.sh`, plist template | Manual: install starts it; it survives logout/login; `kill -9` restarts it; Quit keeps it stopped; uninstall removes everything except config and caches; no step asks for a password |
-| 1.7 | Work through the full checklist in [desktop-integration.md](desktop-integration.md) and fix issues | Manual: Every item ticked or documented as a known limitation |
+| 1.7 | `WallpaperMirror` and `restore-wallpaper` command (D31, [desktop-integration.md](desktop-integration.md#system-wallpaper)); `uninstall.sh` calls it | Unit test: original-record round trip, never overwritten, own-cache URLs skipped, a/b alternation. Manual: Mission Control thumbnails of other Spaces match the live wallpaper; Quit keeps the frame; uninstall restores the original; no permission prompt |
+| 1.8 | Work through the full checklist in [desktop-integration.md](desktop-integration.md) and fix issues | Manual: Every item ticked or documented as a known limitation |
 
 ## Milestone 2: Particles on a synthetic field
 

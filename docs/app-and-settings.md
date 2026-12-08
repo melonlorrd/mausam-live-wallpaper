@@ -31,6 +31,7 @@ Path `~/.config/mausam-live-wallpaper/config.json`, or `$XDG_CONFIG_HOME/mausam-
 | `showClouds`, `showCoastlines` | bool | true | |
 | `showOverlay` | bool | false | |
 | `batterySaver` | bool | true | lower frame rate on battery / Low Power Mode |
+| `mirrorSystemWallpaper` | bool | true | set a still of the frame as the system wallpaper (D31) |
 
 Parsing: `JSONDecoder` with `allowsJSON5 = true`; custom `init(from:)` decoding each key with `try?`. Missing key: default. Unknown key: ignored, warned once. Out of range: clamped, logged. Wrong type: default, warned. Whole file unparsable: keep previous config (defaults on first load), status line shows the error with line number, log it.
 
@@ -43,7 +44,7 @@ Location: coordinates used directly (name = `name` or `12.97°N 77.59°E`); stri
 | Path | Written by |
 |---|---|
 | `~/.config/mausam-live-wallpaper/config.json` | User (app creates once) |
-| `~/Library/Caches/mausam-live-wallpaper/` | App: forecasts, geocoding |
+| `~/Library/Caches/mausam-live-wallpaper/` | App: forecasts, geocoding, `wallpaper/` stills, `original-wallpaper.json` |
 | `~/Library/Logs/mausam-live-wallpaper.log` | LaunchAgent stdout/stderr |
 | `~/.local/share/mausam-live-wallpaper/`, `~/.local/bin/mausam-live-wallpaper` | `install.sh` |
 | `~/Library/LaunchAgents/com.example.mausam-live-wallpaper.plist` | `install.sh` |
