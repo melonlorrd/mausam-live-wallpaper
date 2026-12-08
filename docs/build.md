@@ -5,7 +5,7 @@ Prerequisites: macOS 14+, Swift 6 toolchain (Xcode 16+ or its Command Line Tools
 ## Repository layout
 
 ```text
-Package.swift   Sources/Mausam/   Tests/MausamTests/(Fixtures/)
+Package.swift   Sources/MausamLiveWallpaper/   Tests/MausamLiveWallpaperTests/(Fixtures/)
 Resources/      Shaders/{Common.h, Particles, Trails, Clouds, Glow, Composite}.metal,
                 default-config.json, land_sdf.png, night_lights.png
 packaging/launchagent.plist.template
@@ -14,7 +14,7 @@ Tools/AssetBuilder/   separate Swift package (assets.md)
 docs/
 ```
 
-`@testable import Mausam` tests the executable target. If the toolchain refuses, split into library `MausamCore` plus thin executable and update docs.
+`@testable import MausamLiveWallpaper` tests the executable target. If the toolchain refuses, split into library `MausamLiveWallpaperCore` plus thin executable and update docs.
 
 ## Developer commands
 
@@ -22,7 +22,7 @@ docs/
 swift build
 swift test      # CLT only: add -Xswiftc -plugin-path -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing (D28)
 scripts/run-dev.sh
-log stream --predicate 'subsystem == "com.example.mausam"' --level debug   # if refused, --dev mirrors key diagnostics to stderr
+log stream --predicate 'subsystem == "com.example.mausam-live-wallpaper"' --level debug   # if refused, --dev mirrors key diagnostics to stderr
 ```
 
 A change is done only when build and test pass with zero new warnings.
@@ -34,16 +34,16 @@ A change is done only when build and test pass with zero new warnings.
 ## Command-line interface
 
 ```text
-mausam              run the wallpaper (LaunchAgent)
-mausam --dev        shader hot reload + Debug Panel menu item + FPS/GPU time in overlay
-mausam check        validate config, resolve location, print region, exit
-mausam --version | --help
+mausam-live-wallpaper              run the wallpaper (LaunchAgent)
+mausam-live-wallpaper --dev        shader hot reload + Debug Panel menu item + FPS/GPU time in overlay
+mausam-live-wallpaper check        validate config, resolve location, print region, exit
+mausam-live-wallpaper --version | --help
 ```
 
 Parse `CommandLine.arguments` by hand. Exit codes: 0 ok, 1 invalid config (`check`), 2 missing resources, 3 shader compile error, 64 bad usage.
 
 ```text
-Config:   /Users/me/.config/mausam/config.json (ok)
+Config:   /Users/me/.config/mausam-live-wallpaper/config.json (ok)
 Location: Bengaluru, Karnataka, India (12.97, 77.59) from "Bengaluru"
 Region:   centre 13.0, 78.0  width 24°  height 15°  grid 27 x 18 (486 points)
 Budget:   5,844 calls/day (limit 6,000)
@@ -56,14 +56,14 @@ POSIX `sh`, `set -eu`, macOS tools only, never `sudo`.
 | Script | Does |
 |---|---|
 | `build.sh` | `swift build -c release`; prints binary path |
-| `run-dev.sh` | Boots out the installed LaunchAgent if running (says so), then `swift run mausam --dev` in the foreground |
+| `run-dev.sh` | Boots out the installed LaunchAgent if running (says so), then `swift run mausam-live-wallpaper --dev` in the foreground |
 | `install.sh` | Steps below; re-running upgrades in place |
 | `uninstall.sh` | Boot out and remove LaunchAgent and installed files; keeps config and caches unless `--purge` |
-| `restart.sh` | `launchctl kickstart -k gui/$(id -u)/com.example.mausam` |
+| `restart.sh` | `launchctl kickstart -k gui/$(id -u)/com.example.mausam-live-wallpaper` |
 
-`install.sh`: build release; `INSTALL_DIR=$HOME/.local/share/mausam`, recreate it, copy binary and `Resources/`; symlink `$HOME/.local/bin/mausam`; fill the template (`@EXECUTABLE@`, `@LOG@` = `$HOME/Library/Logs/mausam.log`) into `~/Library/LaunchAgents/com.example.mausam.plist`; `launchctl bootout ... || true` then `launchctl bootstrap gui/$(id -u) <plist>`; run `mausam check` and print the config path.
+`install.sh`: build release; `INSTALL_DIR=$HOME/.local/share/mausam-live-wallpaper`, recreate it, copy binary and `Resources/`; symlink `$HOME/.local/bin/mausam-live-wallpaper`; fill the template (`@EXECUTABLE@`, `@LOG@` = `$HOME/Library/Logs/mausam-live-wallpaper.log`) into `~/Library/LaunchAgents/com.example.mausam-live-wallpaper.plist`; `launchctl bootout ... || true` then `launchctl bootstrap gui/$(id -u) <plist>`; run `mausam-live-wallpaper check` and print the config path.
 
-LaunchAgent plist keys: `Label` `com.example.mausam`; `ProgramArguments` [`@EXECUTABLE@`]; `RunAtLoad` true; `KeepAlive` {`SuccessfulExit`: false}; `ThrottleInterval` 10; `LimitLoadToSessionType` Aqua; `ProcessType` Interactive; `StandardOutPath` and `StandardErrorPath` `@LOG@`. Effect: starts at login, restarts after a crash (at most every 10 s), Quit (`exit(0)`) stays stopped.
+LaunchAgent plist keys: `Label` `com.example.mausam-live-wallpaper`; `ProgramArguments` [`@EXECUTABLE@`]; `RunAtLoad` true; `KeepAlive` {`SuccessfulExit`: false}; `ThrottleInterval` 10; `LimitLoadToSessionType` Aqua; `ProcessType` Interactive; `StandardOutPath` and `StandardErrorPath` `@LOG@`. Effect: starts at login, restarts after a crash (at most every 10 s), Quit (`exit(0)`) stays stopped.
 
 ## Shaders and hot reload
 

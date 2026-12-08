@@ -1,4 +1,4 @@
-# mausam-live-wallpaper
+# Mausam Live Wallpaper
 
 A native macOS live wallpaper that shows the real atmosphere around a place you choose: wind drawn as slow streams of light, soft clouds drifting above, and a scene that shifts with the time of day and the weather.
 
@@ -24,13 +24,13 @@ It is a single small program with a menu bar icon. It runs quietly on the GPU an
 ## Install (once available)
 
 ```bash
-git clone <repo> mausam && cd mausam
+git clone <repo> mausam-live-wallpaper && cd mausam-live-wallpaper
 scripts/install.sh
 ```
 
-This builds the program, copies it to `~/.local/share/mausam/`, links it as `~/.local/bin/mausam`, and adds a user LaunchAgent so it starts at login. Nothing outside your home folder is touched.
+This builds the program, copies it to `~/.local/share/mausam-live-wallpaper/`, links it as `~/.local/bin/mausam-live-wallpaper`, and adds a user LaunchAgent so it starts at login. Nothing outside your home folder is touched.
 
-Then set your location in `~/.config/mausam/config.json` (the menu bar item has "Open Config File"):
+Then set your location in `~/.config/mausam-live-wallpaper/config.json` (the menu bar item has "Open Config File"):
 
 ```jsonc
 {
@@ -39,7 +39,7 @@ Then set your location in `~/.config/mausam/config.json` (the menu bar item has 
 }
 ```
 
-Save the file and the wallpaper updates. Check the setup any time with `mausam check`.
+Save the file and the wallpaper updates. Check the setup any time with `mausam-live-wallpaper check`.
 
 For the smoothest look, set your system wallpaper to a dark solid colour such as `#05080F`. It shows briefly during Mission Control and Space transitions.
 
@@ -48,7 +48,7 @@ For the smoothest look, set your system wallpaper to a dark solid colour such as
 | Restart | `scripts/restart.sh` |
 | Uninstall (keeps config and caches) | `scripts/uninstall.sh` |
 | Uninstall everything | `scripts/uninstall.sh --purge` |
-| Logs | `~/Library/Logs/mausam.log`, or `log stream --predicate 'subsystem == "com.example.mausam"'` |
+| Logs | `~/Library/Logs/mausam-live-wallpaper.log`, or `log stream --predicate 'subsystem == "com.example.mausam-live-wallpaper"'` |
 
 ## Development
 

@@ -5,18 +5,18 @@ let package = Package(
     name: "mausam-live-wallpaper",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "mausam", targets: ["Mausam"])
+        .executable(name: "mausam-live-wallpaper", targets: ["MausamLiveWallpaper"])
     ],
     targets: [
         .executableTarget(
-            name: "Mausam",
-            path: "Sources/Mausam",
+            name: "MausamLiveWallpaper",
+            path: "Sources/MausamLiveWallpaper",
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .testTarget(
-            name: "MausamTests",
-            dependencies: ["Mausam"],
-            path: "Tests/MausamTests",
+            name: "MausamLiveWallpaperTests",
+            dependencies: ["MausamLiveWallpaper"],
+            path: "Tests/MausamLiveWallpaperTests",
             resources: [.copy("Fixtures")]
         ),
     ]

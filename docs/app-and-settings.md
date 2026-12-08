@@ -2,7 +2,7 @@
 
 ## Menu bar
 
-`NSStatusItem`, SF Symbol `wind`. Menu: status line (disabled) | Pause/Resume (not saved) | Open Config File, Reveal Config in Finder, Reload Config | About Mausam, Debug Panel... (`--dev` only) | Quit Mausam.
+`NSStatusItem`, SF Symbol `wind`. Menu: status line (disabled) | Pause/Resume (not saved) | Open Config File, Reveal Config in Finder, Reload Config | About Mausam Live Wallpaper, Debug Panel... (`--dev` only) | Quit Mausam Live Wallpaper.
 
 - Open Config File: `NSWorkspace.shared.urlForApplication(toOpen: .plainText)` then `open([url], withApplicationAt:configuration:)`; fall back to TextEdit.
 - Reload Config re-reads immediately. Quit cleans up and calls `exit(0)`.
@@ -19,7 +19,7 @@
 
 ## Config file
 
-Path `~/.config/mausam/config.json`, or `$XDG_CONFIG_HOME/mausam/config.json`. If missing, create the folder and copy `Resources/default-config.json` (the only write ever). The default file is commented JSON5 with `location: null` and examples for a name (`"Bengaluru"`) and an object (`{ "latitude": 12.97, "longitude": 77.59, "name": "Home" }`), plus every key below except `gridSpacing`, each with a one-line comment.
+Path `~/.config/mausam-live-wallpaper/config.json`, or `$XDG_CONFIG_HOME/mausam-live-wallpaper/config.json`. If missing, create the folder and copy `Resources/default-config.json` (the only write ever). The default file is commented JSON5 with `location: null` and examples for a name (`"Bengaluru"`) and an object (`{ "latitude": 12.97, "longitude": 77.59, "name": "Home" }`), plus every key below except `gridSpacing`, each with a one-line comment.
 
 | Key | Type | Default | Valid |
 |---|---|---|---|
@@ -42,11 +42,11 @@ Location: coordinates used directly (name = `name` or `12.97°N 77.59°E`); stri
 
 | Path | Written by |
 |---|---|
-| `~/.config/mausam/config.json` | User (app creates once) |
-| `~/Library/Caches/mausam/` | App: forecasts, geocoding |
-| `~/Library/Logs/mausam.log` | LaunchAgent stdout/stderr |
-| `~/.local/share/mausam/`, `~/.local/bin/mausam` | `install.sh` |
-| `~/Library/LaunchAgents/com.example.mausam.plist` | `install.sh` |
+| `~/.config/mausam-live-wallpaper/config.json` | User (app creates once) |
+| `~/Library/Caches/mausam-live-wallpaper/` | App: forecasts, geocoding |
+| `~/Library/Logs/mausam-live-wallpaper.log` | LaunchAgent stdout/stderr |
+| `~/.local/share/mausam-live-wallpaper/`, `~/.local/bin/mausam-live-wallpaper` | `install.sh` |
+| `~/Library/LaunchAgents/com.example.mausam-live-wallpaper.plist` | `install.sh` |
 
 ## Lifecycle
 

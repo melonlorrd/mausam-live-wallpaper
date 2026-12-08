@@ -1,6 +1,6 @@
-# mausam-live-wallpaper: agent instructions
+# Mausam Live Wallpaper: agent instructions
 
-Native macOS live wallpaper rendering real wind and clouds around a configured place with Metal. Single SwiftPM executable (no `.app`), started by a user LaunchAgent, configured by `~/.config/mausam/config.json`.
+Native macOS live wallpaper rendering real wind and clouds around a configured place with Metal. Single SwiftPM executable (no `.app`), started by a user LaunchAgent, configured by `~/.config/mausam-live-wallpaper/config.json`.
 
 **State:** tasks 1.1-1.3 done (menu bar item, desktop window per screen with placeholder gradient, DisplayManager follows screen changes; second-display hot-plug untested). Next: task 1.4 in [docs/roadmap.md](docs/roadmap.md).
 
@@ -38,10 +38,10 @@ Changing one needs the maintainer's decision recorded in `docs/overview.md`.
 - Swift 6 strict concurrency. UI, windows, Metal objects, `AppCoordinator`: `@MainActor`. `WeatherCache`: `actor`. Value types `Sendable`.
 - Pure logic in `enum` namespaces or plain structs, unit-testable without Metal or networking.
 - `async`/`await`, no Combine or completion handlers where async exists.
-- `os.Logger`, subsystem `com.example.mausam`, category per component. `print` only for `check`, `--help`, `--version`.
+- `os.Logger`, subsystem `com.example.mausam-live-wallpaper`, category per component. `print` only for `check`, `--help`, `--version`.
 - `Resources/Shaders/Common.h` and `Rendering/ShaderTypes.swift` change together; layout tests must pass.
 - Comment only the non-obvious (maths, signs, platform workarounds). No force unwraps outside tests. No emojis.
-- Swift Testing (`@Test`, `#expect`). Network tests use fixtures in `Tests/MausamTests/Fixtures/`, never the real API. No performance claims without numbers per `docs/performance.md`.
+- Swift Testing (`@Test`, `#expect`). Network tests use fixtures in `Tests/MausamLiveWallpaperTests/Fixtures/`, never the real API. No performance claims without numbers per `docs/performance.md`.
 
 ## Git
 

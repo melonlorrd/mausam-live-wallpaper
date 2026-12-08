@@ -4,7 +4,7 @@ Types referenced here are defined in [data-model.md](data-model.md).
 
 ## Source
 
-Open-Meteo forecast API, accessed with `URLSession.shared` (set `User-Agent: mausam/<version>`; no personal details). No API key. Data is CC BY 4.0, free for non-commercial use. Show "Weather data by Open-Meteo.com" in the About window and in the overlay.
+Open-Meteo forecast API, accessed with `URLSession.shared` (set `User-Agent: mausam-live-wallpaper/<version>`; no personal details). No API key. Data is CC BY 4.0, free for non-commercial use. Show "Weather data by Open-Meteo.com" in the About window and in the overlay.
 
 ## Field request
 
@@ -80,7 +80,7 @@ Use a single `Task` loop in `AppCoordinator` for scheduling; cancel and restart 
 
 ## Cache
 
-`WeatherCache` is an `actor` holding the current forecasts in memory and on disk under `~/Library/Caches/mausam/` (formats in [data-model.md](data-model.md#persistence-formats)).
+`WeatherCache` is an `actor` holding the current forecasts in memory and on disk under `~/Library/Caches/mausam-live-wallpaper/` (formats in [data-model.md](data-model.md#persistence-formats)).
 
 - **Field forecasts** are keyed by region (centre, width, height, spacing). Keep at most **5** files; when storing a sixth, delete the least recently modified. Reading a file updates its modification date (`FileManager.setAttributes`), so frequently used regions stay.
 - **Point forecast:** only the latest is kept.

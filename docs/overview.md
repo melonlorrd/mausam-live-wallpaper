@@ -26,20 +26,20 @@ A calm, native macOS live wallpaper showing the real atmosphere around a place s
 | D13 | Dithering | Interleaved gradient noise in shader |
 | D14 | Static maps | Global equirectangular textures sampled by lat/lon; repeating sampler handles the antimeridian |
 | D15 | Asset tools | Swift CLI in `Tools/AssetBuilder` |
-| D16 | Tests | Swift Testing in `MausamTests` |
+| D16 | Tests | Swift Testing in `MausamLiveWallpaperTests` |
 | D17 | Overlay name | Config name or geocoder name; raw coordinates shown as coordinates. No reverse geocoding |
 | D18 | Persistence | `Codable` JSON |
-| D19 | Logging | `os.Logger`, subsystem `com.example.mausam`, category per component; LaunchAgent captures stderr to a log |
+| D19 | Logging | `os.Logger`, subsystem `com.example.mausam-live-wallpaper`, category per component; LaunchAgent captures stderr to a log |
 | D20 | Privileges | Never root, `sudo` or admin password for anything |
 | D21 | Location | Config file only (name or coordinates). No CoreLocation, IP lookup or permissions |
-| D22 | Config | `~/.config/mausam/config.json`, JSON5 via `allowsJSON5`. App never writes it except to create the default. Reloaded live |
+| D22 | Config | `~/.config/mausam-live-wallpaper/config.json`, JSON5 via `allowsJSON5`. App never writes it except to create the default. Reloaded live |
 | D23 | Shaders | Compiled at launch with `makeLibrary(source:)`. No `.metallib` |
 | D24 | Install | `scripts/install.sh` copies under `~/.local/`, loads user LaunchAgent with `launchctl bootstrap gui/$(id -u)` |
 | D25 | Resources | Plain `Resources/` folder found next to the executable; not `Bundle.module` |
 | D26 | Fallback source | NOAA GFS (GRIB2, NOMADS grib filter) is plan B; not built in v1 |
 | D27 | Toolchain | System Swift toolchain only. No Nix, Rust or other languages |
 | D28 | Tests with CLT only | Add `-Xswiftc -plugin-path -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing` to `swift test`. Full Xcode via `DEVELOPER_DIR` needs no flag |
-| D29 | Naming | Project and package `mausam-live-wallpaper`; app display name "Mausam"; executable `mausam`; targets `Mausam`, `MausamTests`; identifier `com.example.mausam`; paths use `mausam` |
+| D29 | Naming | Project and package `mausam-live-wallpaper`; app display name "Mausam Live Wallpaper"; executable `mausam-live-wallpaper`; targets `MausamLiveWallpaper`, `MausamLiveWallpaperTests`; identifier `com.example.mausam-live-wallpaper`; paths use `mausam-live-wallpaper` |
 | D30 | Occlusion grace | Occluded only after 1 s continuous occlusion; visible again immediately (Mission Control / Space transitions flip `occlusionState` within 0.3 s) |
 
 ## Out of scope for v1
@@ -94,4 +94,4 @@ all owned and wired by AppCoordinator (@MainActor)
 
 ## Source layout
 
-Folders under `Sources/Mausam/`: `App/`, `Config/`, `Desktop/`, `Location/`, `Weather/`, `Field/`, `Rendering/`, `UI/`. One file per component above; `Rendering/ShaderTypes.swift` mirrors `Resources/Shaders/Common.h`. Tests in `Tests/MausamTests/` (one file per pure component, plus `ShaderTypesLayoutTests`, `ConfigurationTests`, decoding tests) with JSON fixtures in `Fixtures/`. Adjust when code shows a better split.
+Folders under `Sources/MausamLiveWallpaper/`: `App/`, `Config/`, `Desktop/`, `Location/`, `Weather/`, `Field/`, `Rendering/`, `UI/`. One file per component above; `Rendering/ShaderTypes.swift` mirrors `Resources/Shaders/Common.h`. Tests in `Tests/MausamLiveWallpaperTests/` (one file per pure component, plus `ShaderTypesLayoutTests`, `ConfigurationTests`, decoding tests) with JSON fixtures in `Fixtures/`. Adjust when code shows a better split.

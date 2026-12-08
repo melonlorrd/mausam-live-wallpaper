@@ -1,5 +1,5 @@
 import Testing
-@testable import Mausam
+@testable import MausamLiveWallpaper
 
 @Suite struct ArgumentParserTests {
     @Test func noArgumentsRuns() {

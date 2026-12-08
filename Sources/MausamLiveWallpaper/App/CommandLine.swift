@@ -7,10 +7,10 @@ enum ExitCode {
 }
 
 enum AppInfo {
-    static let name = "Mausam"
-    static let executableName = "mausam"
+    static let name = "Mausam Live Wallpaper"
+    static let executableName = "mausam-live-wallpaper"
     static let version = "0.1.0"
-    static let loggerSubsystem = "com.example.mausam"
+    static let loggerSubsystem = "com.example.mausam-live-wallpaper"
 }
 
 /// What the command line asks the program to do.

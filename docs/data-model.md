@@ -269,9 +269,9 @@ Tests are listed in [roadmap.md](roadmap.md#sun-position-tests).
 
 | File | Type | Notes |
 |---|---|---|
-| `~/.config/mausam/config.json` | `AppConfiguration` | Read-only for the app; see [app-and-settings.md](app-and-settings.md#config-file) |
-| `~/Library/Caches/mausam/field-<key>.json` | `FieldForecast` | `key = "\(lat0)_\(lon0)_\(W)_\(H)_\(spacing)"` with values formatted `%.2f` |
-| `~/Library/Caches/mausam/point.json` | `PointForecast` | Only the latest |
-| `~/Library/Caches/mausam/geocode.json` | `[String: ResolvedPlace]` | Keyed by the exact config string |
+| `~/.config/mausam-live-wallpaper/config.json` | `AppConfiguration` | Read-only for the app; see [app-and-settings.md](app-and-settings.md#config-file) |
+| `~/Library/Caches/mausam-live-wallpaper/field-<key>.json` | `FieldForecast` | `key = "\(lat0)_\(lon0)_\(W)_\(H)_\(spacing)"` with values formatted `%.2f` |
+| `~/Library/Caches/mausam-live-wallpaper/point.json` | `PointForecast` | Only the latest |
+| `~/Library/Caches/mausam-live-wallpaper/geocode.json` | `[String: ResolvedPlace]` | Keyed by the exact config string |
 
 Encode with `JSONEncoder` using `.secondsSince1970` dates. Keep at most 5 field files; delete the least recently modified beyond that.

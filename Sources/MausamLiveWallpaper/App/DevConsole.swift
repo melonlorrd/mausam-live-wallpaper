@@ -10,6 +10,6 @@ enum DevConsole {
 
     static func write(_ message: @autoclosure () -> String) {
         guard isEnabled else { return }
-        FileHandle.standardError.write(Data("[mausam +\(String(format: "%.2f", ProcessInfo.processInfo.systemUptime - startTime))s] \(message())\n".utf8))
+        FileHandle.standardError.write(Data("[mausam-live-wallpaper +\(String(format: "%.2f", ProcessInfo.processInfo.systemUptime - startTime))s] \(message())\n".utf8))
     }
 }

@@ -1,6 +1,6 @@
 import CoreGraphics
 import Testing
-@testable import Mausam
+@testable import MausamLiveWallpaper
 
 @Suite struct DisplayDiffTests {
     @Test func unchangedDisplays() {
