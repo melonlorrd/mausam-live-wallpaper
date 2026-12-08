@@ -7,16 +7,16 @@ enum ParticleMath {
     static let crossingSeconds = 30.0    // a referenceSpeed wind crosses the region width in this time
     static let lifetimeRange: ClosedRange<Float> = 4...10
     static let maxFrameTime: Float = 0.1 // seconds; a stall never makes particles jump
-    static let trailHalfLife = 0.6       // seconds
-    static let particleAlpha: Float = 0.35
-    static let lineWidthPoints = 1.25
+    static let trailHalfLife = 1.2       // seconds
+    static let particleAlpha: Float = 0.30
+    static let lineWidthPoints = 1.0
     static let startupFadeSeconds = 3.0
 
     static func particleCount(for quality: QualityLevel) -> Int {
         switch quality {
-        case .low: 8_000
-        case .balanced: 20_000
-        case .high: 40_000
+        case .low: 2_400
+        case .balanced: 6_000
+        case .high: 12_000
         }
     }
 
@@ -39,7 +39,7 @@ enum ParticleMath {
         Float(pow(0.5, Double(dt) / trailHalfLife))
     }
 
-    /// Line width in trail pixels: 1.25 pt x backing scale x trail scale.
+    /// Line width in trail pixels: lineWidthPoints x backing scale x trail scale.
     static func lineWidthPixels(backingScale: Double, trailScale: Double) -> Float {
         Float(lineWidthPoints * backingScale * trailScale)
     }

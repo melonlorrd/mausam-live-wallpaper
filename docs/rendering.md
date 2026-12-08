@@ -78,16 +78,16 @@ struct DisplayUniforms {
 
 | Name | Value | Notes |
 |---|---|---|
-| `particleCount` | low 8,000 / balanced 20,000 / high 40,000 | |
+| `particleCount` | low 2,400 / balanced 6,000 / high 12,000 | D32 (was 8,000 / 20,000 / 40,000) |
 | `lifetime` | uniform random in [4, 10] s | per particle, from its seed |
 | `referenceSpeed` | 10 m/s | |
 | `crossingSeconds` | 30 s | a `referenceSpeed` wind crosses the region width in this time |
 | `visualTimeScale` | `W · metersPerDegree / (referenceSpeed · crossingSeconds)` | ≈ 8,900 at W=24 |
-| `trailHalfLife` | 0.6 s | |
+| `trailHalfLife` | 1.2 s | D32 (was 0.6 s) |
 | `trailFade` | `pow(0.5, dt / trailHalfLife)` | frame-rate independent |
 | `trailScale` | low 0.33 / balanced 0.5 / high 0.75 | |
-| `lineWidth` | 1.25 pt × backing scale × `trailScale` pixels | |
-| `particleAlpha` | 0.35 | |
+| `lineWidth` | 1.0 pt × backing scale × `trailScale` pixels | D32 (was 1.25 pt) |
+| `particleAlpha` | 0.30 | D32 (was 0.35) |
 | `cloudSpeedFactor` | 0.3 | clouds drift at 30% of particle speed |
 | `glowStrength` | 0.25 | |
 | `sceneFade` duration | 1.5 s out, 1.5 s in; 3 s fade-in on launch | |

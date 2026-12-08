@@ -5,7 +5,7 @@ import Testing
 
 @Suite struct TrailMathTests {
     @Test func trailFadeHalvesEveryHalfLife() {
-        #expect(abs(ParticleMath.trailFade(dt: 0.6) - 0.5) < 1e-6)
+        #expect(abs(ParticleMath.trailFade(dt: Float(ParticleMath.trailHalfLife)) - 0.5) < 1e-6)
         #expect(ParticleMath.trailFade(dt: 0) == 1)
         // Frame-rate independent: two 1/60 s frames fade like one 1/30 s frame.
         #expect(abs(pow(ParticleMath.trailFade(dt: 1.0 / 60), 2) - ParticleMath.trailFade(dt: 1.0 / 30)) < 1e-6)
@@ -13,8 +13,8 @@ import Testing
 
     @Test func lineWidthAndTrailScale() {
         #expect(ParticleMath.trailScale(for: .balanced) == 0.5)
-        #expect(ParticleMath.lineWidthPixels(backingScale: 2, trailScale: 0.5) == 1.25)
-        #expect(ParticleMath.lineWidthPixels(backingScale: 1, trailScale: 0.75) == Float(0.9375))
+        #expect(ParticleMath.lineWidthPixels(backingScale: 2, trailScale: 0.5) == 1.0)  // D32: 1.0 pt
+        #expect(ParticleMath.lineWidthPixels(backingScale: 1, trailScale: 0.75) == 0.75)
     }
 
     @Test func aspectFillCropsTheLongerSide() {

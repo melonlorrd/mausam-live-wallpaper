@@ -5,9 +5,9 @@ import Testing
 
 @Suite struct ParticleMathTests {
     @Test func countsByQuality() {
-        #expect(ParticleMath.particleCount(for: .low) == 8_000)
-        #expect(ParticleMath.particleCount(for: .balanced) == 20_000)
-        #expect(ParticleMath.particleCount(for: .high) == 40_000)
+        #expect(ParticleMath.particleCount(for: .low) == 2_400)  // D32
+        #expect(ParticleMath.particleCount(for: .balanced) == 6_000)
+        #expect(ParticleMath.particleCount(for: .high) == 12_000)
     }
 
     @Test func velocityScaleCrossesRegionInThirtySeconds() {
