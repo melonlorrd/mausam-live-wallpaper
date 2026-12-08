@@ -24,20 +24,20 @@ If testing shows icons drawn **under** our window, try `CGWindowLevelForKey(.des
 
 ## Test checklist
 
-- [ ] Desktop icons visible and clickable; icons hidden (`defaults write com.apple.finder CreateDesktop false; killall Finder`, revert with `true`).
-- [ ] Finder: selecting icons, rubber-band selection, right-click menu, drag-and-drop to the desktop.
-- [ ] Sonoma+ "Click wallpaper to reveal desktop" (System Settings → Desktop & Dock), both "Always" and "Only in Stage Manager".
-- [ ] Spaces: switching, adding and removing; the window appears on every Space. (Switching passes; adding/removing untested. Other Spaces' Mission Control thumbnails need the wallpaper mirror, D31.)
-- [ ] Mission Control and App Exposé. (Mission Control passes and keeps rendering; App Exposé untested.)
-- [ ] Stage Manager on and off.
+- [x] Desktop icons visible and clickable; icons hidden (`defaults write com.apple.finder CreateDesktop false; killall Finder`, revert with `true`).
+- [x] Finder: selecting icons, rubber-band selection, right-click menu, drag-and-drop to the desktop.
+- [x] Sonoma+ "Click wallpaper to reveal desktop" (System Settings → Desktop & Dock), both "Always" and "Only in Stage Manager". "Always" passes, with Stage Manager off and on; the "Only in Stage Manager" setting behaves like "Always" with Stage Manager on, so it was not switched separately.
+- [x] Spaces: switching, adding and removing; the window appears on every Space. A new Space shows the mirrored still and the live window. Other Spaces' Mission Control thumbnails need the wallpaper mirror, D31.)
+- [x] Mission Control and App Exposé (both keep rendering behind).
+- [x] Stage Manager on and off.
 - [x] Full-screen apps (wallpaper not visible there; rendering should stop). Needs the fallback below.
 - [x] Show Desktop (F11 or trackpad spread).
-- [ ] Adding and removing displays, changing resolution and scale, clamshell mode.
+- [ ] Adding and removing displays, changing resolution and scale, clamshell mode. Resolution and scale change passes (window and still follow); displays and clamshell need hardware.
 - [ ] Sleep/wake, display sleep (`pmset displaysleepnow`), screen lock (Ctrl-Cmd-Q), fast user switching.
-- [ ] Quit leaves no stray windows and the LaunchAgent does not restart it; `scripts/restart.sh` starts it again.
-- [ ] Killing the process (`kill -9`) makes the LaunchAgent restart it within about 10 s.
+- [x] Quit leaves no stray windows and the LaunchAgent does not restart it; `scripts/restart.sh` starts it again.
+- [x] Killing the process (`kill -9`) makes the LaunchAgent restart it within about 10 s. Measured about 1 s.
 - [ ] Logging out and in starts it automatically.
-- [ ] Cmd-Tab, the Dock and Mission Control never show the app or its window.
+- [x] Cmd-Tab, the Dock and Mission Control never show the app or its window.
 
 ## Displays
 
@@ -68,7 +68,7 @@ With multiple displays, pause only the views whose windows are occluded; the sim
 The system wallpaper shows whenever our window is absent: Mission Control thumbnails of other Spaces (always, since thumbnails exclude `.canJoinAllSpaces` windows), login before launch, crash restarts. Space switching and the current Space in Mission Control show our window (verified). So the app mirrors itself into the system wallpaper (D31):
 
 - **Capture:** `WallpaperMirror` (`@MainActor`) renders one frame per display into an offscreen texture at display pixel size, outside the render loop, then reads it back and encodes PNG off the main actor (`CGImageDestination`). No Screen Recording permission needed. Views draw in sRGB (`MTKView.colorspace`) and stills are tagged sRGB, so they match the live view (measured: within 1 step of 255).
-- **When:** once shaders are ready at launch, every 5 min while rendering, on pause, quit (before `exit`), display change and region change (from Milestone 3). Requests during a run merge into one more run. Skip if the mean per-channel difference from the last still, sampled on a 32×32 grid, is below 1/255.
+- **When:** once shaders are ready at launch, every 5 min while rendering, on pause, quit (before `exit`), display change and region change (from Milestone 3). Requests during a run merge into one more run. Skip if the pixel size is unchanged and the mean per-channel difference from the last still, sampled on a 32×32 grid, is below 1/255.
 - **Where:** `~/Library/Caches/mausam-live-wallpaper/wallpaper/<displayID>-a.png` / `-b.png`, alternating, because macOS caches wallpaper by path.
 - **Set:** `NSWorkspace.shared.setDesktopImageURL(_:for:options:)` per screen, options `[.imageScaling: NSImageScaling.scaleProportionallyUpOrDown, .allowClipping: true]`. Failure is logged, never fatal.
 - **Original:** before each set, record the display's current wallpaper (URL, `imageScaling`, `allowClipping`) in `original-wallpaper.json` (same cache folder) unless it is one of our stills. A wallpaper the user picks while the app runs therefore replaces the older entry, and uninstall restores their latest choice.

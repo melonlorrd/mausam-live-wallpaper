@@ -16,7 +16,8 @@ final class WallpaperMirror {
     private let pass: GradientPass
     private let commandQueue: MTLCommandQueue
     private let stillsFolder = AppPaths.cacheDirectory.appendingPathComponent(WallpaperMirrorRules.stillsFolderName, isDirectory: true)
-    private var signatures: [CGDirectDisplayID: [UInt8]] = [:]
+    /// Last still per display: its pixel size and signature. A new size always gets a new still.
+    private var lastStills: [CGDirectDisplayID: (width: Int, height: Int, signature: [UInt8])] = [:]
     private var isMirroring = false
     private var isPending = false
     private var timer: Task<Void, Never>?
@@ -72,8 +73,8 @@ final class WallpaperMirror {
         let signature = frame.withUnsafeBytes {
             WallpaperMirrorRules.signature(bgra: $0, width: width, height: height, bytesPerRow: width * 4)
         }
-        if let previous = signatures[displayID],
-           WallpaperMirrorRules.difference(previous, signature) < WallpaperMirrorRules.minimumDifference {
+        if let previous = lastStills[displayID], previous.width == width, previous.height == height,
+           WallpaperMirrorRules.difference(previous.signature, signature) < WallpaperMirrorRules.minimumDifference {
             DevConsole.write("display \(displayID): frame unchanged since last still, skipped (\(reason))")
             return
         }
@@ -94,7 +95,7 @@ final class WallpaperMirror {
                 .imageScaling: NSNumber(value: NSImageScaling.scaleProportionallyUpOrDown.rawValue),
                 .allowClipping: true,
             ])
-            signatures[displayID] = signature
+            lastStills[displayID] = (width, height, signature)
             logger.info("Display \(displayID): wallpaper set to \(url.lastPathComponent, privacy: .public) (\(reason, privacy: .public))")
             DevConsole.write("display \(displayID): wallpaper set to \(url.lastPathComponent) (\(reason))")
         } catch {
