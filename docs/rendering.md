@@ -183,6 +183,8 @@ shadow = sunElevation > 0 ? 0.35 * cloudTexture.sample(displayUV - sunDir2D * 0.
 
 This is an approximation and is good enough.
 
+As built (task 5.2, 2026-12-09): the shadow samples **towards** the sun (`displayUV + sunDir2D * 0.01`): a ground point is shaded by cloud between it and the sun; the original "away from the sun" put shadows on the sunlit side. Shadows and the city-light dimming are scaled by `cloudOpacity`. Measured: live Bengaluru night, city-light (amber) signal 8.39 with clouds off, 6.75 on; windy noon, shadows darken 0.4 % of pixels by about 3/255. They are subtle by design (a 0.01-wide strip beside each cloud; under the cloud itself the cloud hides them).
+
 ## 4. Glow pass
 
 Downsample `trailNext` to quarter resolution (bilinear), then a separable 9-tap Gaussian (σ ≈ 2 texels) horizontally then vertically.

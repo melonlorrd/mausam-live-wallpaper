@@ -57,11 +57,18 @@ fragment float4 compositeFragment(FullScreenVertex in [[stage_in]],
     float coast = (1.0 - smoothstep(0.0, 0.03, abs(sdf - 0.5))) * frame.coastlineOpacity;
     colour += paletteColour(coastGlowKeys, elevation) * coast;
     float nightFactor = 1.0 - smoothstep(-6.0, 0.0, elevation);
-    float lights = nightLights.sample(globalSampler, global).r * nightFactor;  // x (1 - cloud.a x 0.8) with clouds (5.2)
+    float4 cloud = clouds.sample(linearClamp, in.uv);
+    float cloudCover = cloud.a * frame.cloudOpacity;
+    // City lights glow faintly through cloud gaps.
+    float lights = nightLights.sample(globalSampler, global).r * nightFactor * (1.0 - cloudCover * 0.8);
     colour += paletteColour(cityLightKeys, elevation) * lights;
+    // Cloud shadows without recomputing noise: a point is shaded by cloud lying towards the sun, so sample
+    // there (the spec's "away from the sun" put shadows on the sunlit side of each cloud).
+    float2 sunDir = sunDirection2D(frame.sunAzimuth);
+    float shadow = elevation > 0.0 ? 0.35 * clouds.sample(linearClamp, in.uv + sunDir * 0.01).a * frame.cloudOpacity : 0.0;
+    colour *= 1.0 - shadow;
 
     // Clouds over the ground, under the wind.
-    float4 cloud = clouds.sample(linearClamp, in.uv);
     colour = colour * (1.0 - cloud.a * frame.cloudOpacity) + cloud.rgb * frame.cloudOpacity;
 
     colour += trail.sample(linearClamp, in.uv).rgb;
