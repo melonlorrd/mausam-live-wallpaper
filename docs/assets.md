@@ -53,6 +53,13 @@ swift run --package-path Tools/AssetBuilder AssetBuilder lights <input image>   
 
 The generated PNGs are committed. `Tools/AssetBuilder/input/` is git-ignored.
 
+## As built (task 3.5, 2026-12-08)
+
+- `land`: 1,421 polygons, 33.7% of pixels land (equirectangular stretches the poles). The signed distance subtracts half a pixel so the 0.5 crossing lies on the land/sea pixel boundary; rows are padded with 64 wrapped columns on each side, exact for every distance the encoding keeps (±32 px). 1.06 MB.
+- `lights`: the source GeoTIFF is RGB despite its name; it is drawn into a greyscale context at full size, then resampled with an explicit bilinear filter (wrapping in longitude), blurred and curved as above. 0.34 MB.
+- `AssetBuilderCoreTests` cover the distance transform against brute force, the zero crossing, wrapping across ±180°, the encoding, the blur (normalised, wrapping) and the resample.
+- Spot check (land byte, lights byte): Bengaluru 239/196, Lisbon 137/122, Tokyo 135/208, Tromsø 126/12, Suva 132/3, mid-Pacific 0/0, Atlantic off Lisbon 14/0, Sahara 255/0. Previews of both images show correct continents, no seam at ±180° and lights over real cities. The in-scene check (coastlines for the test locations, no seam at Suva) is task 3.6.
+
 ## Before the assets exist
 
 Milestones 1–2 do not need them. Until they exist, the renderer binds 1 × 1 placeholder textures (sea everywhere, no lights) created in code, so everything runs without the files.
