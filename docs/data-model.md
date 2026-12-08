@@ -147,6 +147,7 @@ struct AppConfiguration: Sendable, Equatable {
     var showCoastlines = true
     var showOverlay = false
     var batterySaver = true
+    var mirrorSystemWallpaper = true  // D31
 }
 // AppConfiguration: Decodable with a tolerant custom init(from:);
 // rules in app-and-settings.md#parsing-rules.

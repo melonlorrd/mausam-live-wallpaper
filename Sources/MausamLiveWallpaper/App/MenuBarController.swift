@@ -1,50 +1,73 @@
 import AppKit
 
-/// Status item with the `wind` SF Symbol and the menu (docs/app-and-settings.md, Menu bar).
+/// Status item with the `wind` SF Symbol and the menu (docs/app-and-settings.md, Menu bar). No item
+/// changes a setting (rule 8); the config file is the only place settings live.
 @MainActor
 final class MenuBarController {
-    private let statusItem: NSStatusItem
-    private let pauseItem: NSMenuItem
-    private let onTogglePause: () -> Void
-    private let onQuit: () -> Void
-    private let onShowDebugPanel: (() -> Void)?
+    struct Actions {
+        var togglePause: () -> Void
+        var openConfig: () -> Void
+        var revealConfig: () -> Void
+        var reloadConfig: () -> Void
+        /// Given only with `--dev`.
+        var showDebugPanel: (() -> Void)?
+        var quit: () -> Void
+    }
 
-    /// `onShowDebugPanel` is given only with `--dev` (docs/app-and-settings.md, Menu bar).
-    init(onTogglePause: @escaping () -> Void, onQuit: @escaping () -> Void, onShowDebugPanel: (() -> Void)? = nil) {
-        self.onTogglePause = onTogglePause
-        self.onQuit = onQuit
-        self.onShowDebugPanel = onShowDebugPanel
+    private let statusItem: NSStatusItem
+    private let statusLine: NSMenuItem
+    private let pauseItem: NSMenuItem
+    private let actions: Actions
+
+    init(actions: Actions) {
+        self.actions = actions
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
             button.image = NSImage(systemSymbolName: "wind", accessibilityDescription: AppInfo.name)
         }
-
+        statusLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        statusLine.isEnabled = false
         pauseItem = NSMenuItem(title: "Pause", action: #selector(togglePause), keyEquivalent: "")
-        let quit = NSMenuItem(title: "Quit \(AppInfo.name)", action: #selector(quit), keyEquivalent: "q")
-        pauseItem.target = self
-        quit.target = self
 
         let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.addItem(statusLine)
+        menu.addItem(.separator())
         menu.addItem(pauseItem)
         menu.addItem(.separator())
-        if onShowDebugPanel != nil {
-            let item = NSMenuItem(title: "Debug Panel...", action: #selector(showDebugPanel), keyEquivalent: "")
-            item.target = self
-            menu.addItem(item)
+        menu.addItem(item("Open Config File", #selector(openConfig)))
+        menu.addItem(item("Reveal Config in Finder", #selector(revealConfig)))
+        menu.addItem(item("Reload Config", #selector(reloadConfig)))
+        if actions.showDebugPanel != nil {
             menu.addItem(.separator())
+            menu.addItem(item("Debug Panel...", #selector(showDebugPanel)))
         }
-        menu.addItem(quit)
+        menu.addItem(.separator())
+        menu.addItem(item("Quit \(AppInfo.name)", #selector(quit), key: "q"))
+        pauseItem.target = self
         statusItem.menu = menu
     }
 
-    @objc private func showDebugPanel() { onShowDebugPanel?() }
+    private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.target = self
+        return item
+    }
+
+    /// The disabled first line, e.g. "Set a location in config.json".
+    func setStatus(_ text: String) {
+        statusLine.title = text
+    }
 
     /// The title toggles between "Pause" and "Resume".
     func setUserPaused(_ paused: Bool) {
         pauseItem.title = paused ? "Resume" : "Pause"
     }
 
-    @objc private func togglePause() { onTogglePause() }
-
-    @objc private func quit() { onQuit() }
+    @objc private func togglePause() { actions.togglePause() }
+    @objc private func openConfig() { actions.openConfig() }
+    @objc private func revealConfig() { actions.revealConfig() }
+    @objc private func reloadConfig() { actions.reloadConfig() }
+    @objc private func showDebugPanel() { actions.showDebugPanel?() }
+    @objc private func quit() { actions.quit() }
 }

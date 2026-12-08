@@ -8,6 +8,8 @@ final class RenderContext {
     let device: MTLDevice
     let queue: MTLCommandQueue
     let field: SyntheticFieldSource
+    /// From the config at launch.
+    let quality: QualityLevel
     let trails: TrailPass
     let composite: CompositePass
     let windDebug: WindDebugPass?
@@ -17,11 +19,12 @@ final class RenderContext {
     /// The newest trail and glow of a display, for wallpaper stills; set by the display manager.
     var latestTargets: (CGDirectDisplayID) -> (trail: MTLTexture, glow: MTLTexture)? = { _ in nil }
 
-    init(device: MTLDevice, queue: MTLCommandQueue, field: SyntheticFieldSource, trails: TrailPass,
+    init(device: MTLDevice, queue: MTLCommandQueue, field: SyntheticFieldSource, quality: QualityLevel, trails: TrailPass,
          composite: CompositePass, windDebug: WindDebugPass?, particles: ParticleSystem?) {
         self.device = device
         self.queue = queue
         self.field = field
+        self.quality = quality
         self.trails = trails
         self.composite = composite
         self.windDebug = windDebug

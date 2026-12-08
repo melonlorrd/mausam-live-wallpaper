@@ -1,0 +1,31 @@
+// Mausam Live Wallpaper settings. Save this file and the wallpaper updates within a second.
+// Comments and trailing commas are fine.
+{
+  // Where the wallpaper is centred: a place name or coordinates. null shows a calm sample sky.
+  // Examples:  "Bengaluru"   or   { "latitude": 12.97, "longitude": 77.59, "name": "Home" }
+  "location": null,
+
+  // Detail and energy use: "low", "balanced" or "high".
+  "quality": "balanced",
+
+  // How much of the map is shown, in degrees of longitude (8 to 60).
+  "regionWidth": 24,
+
+  // Hours between weather updates (1 to 3).
+  "refreshHours": 2,
+
+  // Draw clouds over the wind.
+  "showClouds": true,
+
+  // Draw softly glowing coastlines.
+  "showCoastlines": true,
+
+  // Show the place name and current weather in a corner.
+  "showOverlay": false,
+
+  // Lower the frame rate on battery and in Low Power Mode.
+  "batterySaver": true,
+
+  // Use a still of the wallpaper as the macOS wallpaper, so Mission Control and login match it.
+  "mirrorSystemWallpaper": true,
+}

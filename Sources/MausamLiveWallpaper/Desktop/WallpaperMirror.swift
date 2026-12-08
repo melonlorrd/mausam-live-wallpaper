@@ -19,6 +19,8 @@ final class WallpaperMirror {
     private var isMirroring = false
     private var isPending = false
     private var timer: Task<Void, Never>?
+    /// `mirrorSystemWallpaper` from the config. Turning it off stops mirroring; nothing is restored automatically.
+    var isEnabled = true
 
     init(context: RenderContext) {
         self.context = context
@@ -42,7 +44,7 @@ final class WallpaperMirror {
 
     /// Requests during a run are merged into one more run afterwards.
     func mirror(reason: String) async {
-        guard context.isReady else { return }
+        guard isEnabled, context.isReady else { return }
         if isMirroring {
             isPending = true
             return

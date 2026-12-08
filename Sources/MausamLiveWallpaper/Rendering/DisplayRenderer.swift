@@ -8,8 +8,6 @@ final class DisplayRenderer: NSObject, MTKViewDelegate {
     private let context: RenderContext
     private var targets: DisplayTargets?
     private var lineWidthPixels: Float = 0
-    /// Config default quality until ConfigStore (task 3.3).
-    private let quality = QualityLevel.balanced
 
     /// Frames drawn so far; read by the `--dev` frame log to verify that pausing stops rendering.
     private(set) var frameCount = 0
@@ -26,7 +24,7 @@ final class DisplayRenderer: NSObject, MTKViewDelegate {
 
     /// The only place per-display textures are (re)allocated.
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
-        let trailScale = ParticleMath.trailScale(for: quality)
+        let trailScale = ParticleMath.trailScale(for: context.quality)
         let width = Int(size.width.rounded()), height = Int(size.height.rounded())
         let expected = CGSize(width: (Double(width) * trailScale).rounded(), height: (Double(height) * trailScale).rounded())
         if targets?.trailSize != expected {

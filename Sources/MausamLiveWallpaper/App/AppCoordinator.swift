@@ -17,6 +17,7 @@ final class AppCoordinator {
     private var debugPanel: DebugPanelController?
     private var debugStatsTask: Task<Void, Never>?
     private var renderContext: RenderContext?
+    private var configStore: ConfigStore?
     private var isQuitting = false
     private let visibility = VisibilityMonitor()
     private var userPaused = false
@@ -28,11 +29,14 @@ final class AppCoordinator {
     }
 
     func start() {
-        menuBar = MenuBarController(
-            onTogglePause: { [weak self] in self?.toggleUserPause() },
-            onQuit: { [weak self] in self?.quit() },
-            onShowDebugPanel: dev ? { [weak self] in self?.showDebugPanel() } : nil
-        )
+        menuBar = MenuBarController(actions: .init(
+            togglePause: { [weak self] in self?.toggleUserPause() },
+            openConfig: { [weak self] in self?.openConfig() },
+            revealConfig: { [weak self] in self?.revealConfig() },
+            reloadConfig: { [weak self] in self?.configStore?.reload() },
+            showDebugPanel: dev ? { [weak self] in self?.showDebugPanel() } : nil,
+            quit: { [weak self] in self?.quit() }
+        ))
 
         guard let resources = ResourceLocator.locate(override: resourcesOverride, executableURL: Bundle.main.executableURL)
         else {
@@ -43,14 +47,26 @@ final class AppCoordinator {
         logger.info("Resources at \(resources.path, privacy: .public)")
         DevConsole.write("resources at \(resources.path)")
 
+        let store = ConfigStore(
+            url: ConfigStore.configURL(environment: ProcessInfo.processInfo.environment,
+                                       home: FileManager.default.homeDirectoryForCurrentUser),
+            defaultFile: resources.appendingPathComponent("default-config.json"))
+        store.start()
+        store.onChange = { [weak self] new, old in self?.applyConfig(new, previous: old) }
+        store.onStatusChange = { [weak self] in self?.updateStatusLine() }
+        configStore = store
+        logger.info("Config at \(store.url.path, privacy: .public)")
+        DevConsole.write("config at \(store.url.path)")
+
         if let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() {
-            let field = SyntheticFieldSource(textures: FieldTextures(device: device), grid: Self.currentGrid())
+            let field = SyntheticFieldSource(textures: FieldTextures(device: device), grid: currentGrid())
             fieldSource = field
             field.start()
             if dev { windDebug = WindDebugPass(device: device, pixelFormat: DesktopWindowController.pixelFormat, field: field) }
-            // Config default quality until ConfigStore (task 3.3); power adaptation is task 6.1.
-            let particles = ParticleSystem(device: device, queue: queue, field: field, quality: .balanced)
-            let context = RenderContext(device: device, queue: queue, field: field,
+            // Quality is read at launch; switching it while running is task 6.1.
+            let quality = store.configuration.quality
+            let particles = ParticleSystem(device: device, queue: queue, field: field, quality: quality)
+            let context = RenderContext(device: device, queue: queue, field: field, quality: quality,
                                         trails: TrailPass(device: device),
                                         composite: CompositePass(device: device, drawableFormat: DesktopWindowController.pixelFormat),
                                         windDebug: windDebug, particles: particles)
@@ -60,10 +76,12 @@ final class AppCoordinator {
             context.latestTargets = { [weak manager] in manager?.latestTargets(for: $0) }
             manager.onAllWindowsOccludedChange = { [visibility] in visibility.setAllWindowsOccluded($0) }
             let mirror = WallpaperMirror(context: context)
+            mirror.isEnabled = store.configuration.mirrorSystemWallpaper
             wallpaperMirror = mirror
             manager.onScreensChanged = { [weak self] in
-                self?.fieldSource?.setGrid(Self.currentGrid())
-                self?.mirrorWallpaper(reason: "displays changed")
+                guard let self else { return }
+                self.fieldSource?.setGrid(self.currentGrid())
+                self.mirrorWallpaper(reason: "displays changed")
             }
             visibility.onChange = { [weak self, weak manager] state in
                 manager?.apply(state)
@@ -76,6 +94,7 @@ final class AppCoordinator {
         } else {
             logger.error("No Metal device or command queue available; no wallpaper windows created")
         }
+        updateStatusLine()
         visibility.start()
         if dev { startFrameLog() }
         logger.info("Started \(AppInfo.name, privacy: .public) \(AppInfo.version, privacy: .public)")
@@ -126,12 +145,66 @@ final class AppCoordinator {
         Task { await mirror.mirror(reason: reason) }
     }
 
-    /// Region grid before Milestone 3: config defaults (regionWidth 24, gridSpacing 1, docs/app-and-settings.md)
-    /// and the primary display's aspect (D12), read at runtime.
-    private static func currentGrid() -> SyntheticField.Grid {
+    /// Region size from the config (regionWidth, gridSpacing) and the primary display's aspect (D12).
+    private func currentGrid() -> SyntheticField.Grid {
+        let config = configStore?.configuration ?? AppConfiguration()
         let frame = NSScreen.screens.first?.frame ?? .zero
+        // Only reached with no screens, when nothing is drawn anyway.
         let aspect = frame.height > 0 ? Double(frame.width / frame.height) : 16.0 / 10.0
-        return SyntheticField.Grid(width: 24, spacing: 1, aspect: aspect)
+        return SyntheticField.Grid(width: config.regionWidth, spacing: config.gridSpacing, aspect: aspect)
+    }
+
+    // MARK: Config
+
+    /// Applies only what changed (docs/app-and-settings.md, Lifecycle).
+    private func applyConfig(_ config: AppConfiguration, previous: AppConfiguration) {
+        if config.regionWidth != previous.regionWidth || config.gridSpacing != previous.gridSpacing {
+            fieldSource?.setGrid(currentGrid())
+        }
+        if config.mirrorSystemWallpaper != previous.mirrorSystemWallpaper {
+            wallpaperMirror?.isEnabled = config.mirrorSystemWallpaper
+            if config.mirrorSystemWallpaper { mirrorWallpaper(reason: "enabled in config") }
+        }
+        if config.quality != previous.quality {
+            logger.info("Quality change takes effect after a restart until task 6.1")
+            DevConsole.write("quality change takes effect after a restart (task 6.1)")
+        }
+        // location: task 3.4. refreshHours: Milestone 4. showClouds, showCoastlines, showOverlay: Milestones 3 and 5.
+        // batterySaver: task 6.1.
+        updateStatusLine()
+    }
+
+    private func updateStatusLine() {
+        guard let store = configStore else { return }
+        if let error = store.errorMessage {
+            menuBar?.setStatus(error)
+            return
+        }
+        switch store.configuration.location {
+        case .none: menuBar?.setStatus("Set a location in config.json")
+        case .name(let name): menuBar?.setStatus(name)
+        case .coordinate(let c, let name): menuBar?.setStatus(name ?? Self.coordinateText(c))
+        }
+    }
+
+    /// "12.97°N 77.59°E" (docs/app-and-settings.md, Config file).
+    static func coordinateText(_ c: Coordinate) -> String {
+        String(format: "%.2f°%@ %.2f°%@", abs(c.latitude), c.latitude >= 0 ? "N" : "S",
+               abs(c.longitude), c.longitude >= 0 ? "E" : "W")
+    }
+
+    /// The default plain-text editor, falling back to TextEdit.
+    private func openConfig() {
+        guard let url = configStore?.url else { return }
+        let workspace = NSWorkspace.shared
+        let editor = workspace.urlForApplication(toOpen: .plainText)
+            ?? URL(fileURLWithPath: "/System/Applications/TextEdit.app")
+        workspace.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    private func revealConfig() {
+        guard let url = configStore?.url else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
     /// `--dev` Debug Panel (task 2.6). Settings apply immediately; read-outs update once a second while open.
