@@ -173,6 +173,8 @@ alpha    = density
 
 Combine layers back to front (high, mid, low) with premultiplied "over". Output premultiplied RGBA.
 
+As built (task 5.1, 2026-12-09): simplex noise and fBm live in `Common.h`; the per-display cloud texture is cleared and redrawn each frame, and the pass is skipped while `cloudOpacity` is 0 (`showClouds` fades it over 1.5 s like coastlines). The high layer streaks along one direction per frame, the region's average wind (3 × 3 samples): stretching along each pixel's own wind drew radial lines out of every vortex. The flow map is as specified; verified with trails hidden that shapes stay coherent over 4–8 s with no rings or smearing (windy mood, noon). Clouds are composited over land, coast and lights and under the trails. Brightness is far over the limit in cloudy daylight (windy noon 0.53, monsoon noon 0.71) and the lit/shaded edges look embossed; both are tuned in task 5.4.
+
 **Cloud shadows** are computed in the composite without recomputing noise: sample the cloud texture's alpha at a UV offset away from the sun:
 
 ```text

@@ -8,11 +8,13 @@ import os
 final class DisplayTargets {
     static let pixelFormat = MTLPixelFormat.rgba16Float
     static let glowScale = 0.25
+    static let cloudScale = 0.5
 
     private(set) var previous: MTLTexture
     private(set) var next: MTLTexture
     let glowA: MTLTexture
     let glowB: MTLTexture
+    let cloud: MTLTexture
 
     // Render-pass descriptors made once with the textures, so frames allocate no Objective-C objects
     // beyond the command buffer and encoders (rule 5). They swap together with the trail textures.
@@ -22,6 +24,7 @@ final class DisplayTargets {
     private var previousDrawPass: MTLRenderPassDescriptor
     let glowAPass: MTLRenderPassDescriptor
     let glowBPass: MTLRenderPassDescriptor
+    let cloudPass: MTLRenderPassDescriptor
     /// True until both trail textures have been cleared to zero (on creation and on region change).
     var needsClear = true
 
@@ -37,8 +40,11 @@ final class DisplayTargets {
             return device.makeTexture(descriptor: descriptor)
         }
         guard let a = make(trailScale), let b = make(trailScale),
-              let glowA = make(Self.glowScale), let glowB = make(Self.glowScale) else { return nil }
-        (previous, next, self.glowA, self.glowB) = (a, b, glowA, glowB)
+              let glowA = make(Self.glowScale), let glowB = make(Self.glowScale),
+              let cloud = make(Self.cloudScale) else { return nil }
+        (previous, next, self.glowA, self.glowB, self.cloud) = (a, b, glowA, glowB, cloud)
+        // Clouds are drawn completely each frame; clearing keeps transparent where no layer covers.
+        cloudPass = Self.pass(cloud, clear: true)
         (previousClearPass, nextClearPass) = (Self.pass(a, clear: true), Self.pass(b, clear: true))
         (previousDrawPass, nextDrawPass) = (Self.pass(a, clear: false), Self.pass(b, clear: false))
         (glowAPass, glowBPass) = (Self.pass(glowA, clear: false), Self.pass(glowB, clear: false))

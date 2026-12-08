@@ -102,7 +102,7 @@ final class DesktopWindowController {
 
     var frameCount: Int { renderer.frameCount }
 
-    var latestTargets: (trail: MTLTexture, glow: MTLTexture)? { renderer.latestTargets }
+    var latestTargets: (trail: MTLTexture, glow: MTLTexture, cloud: MTLTexture)? { renderer.latestTargets }
 
     func clearTrails() { renderer.clearTrails() }
 

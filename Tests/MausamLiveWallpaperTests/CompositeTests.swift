@@ -58,8 +58,9 @@ import Testing
         let encoder = try #require(commands.makeRenderCommandEncoder(descriptor: pass))
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 0)
-        encoder.setFragmentTexture(empty, index: 0)
-        encoder.setFragmentTexture(empty, index: 1)
+        for index in 0...4 { encoder.setFragmentTexture(empty, index: index) }  // no trails, glow, land, lights or clouds
+        var display = DisplayUniforms(regionUVScale: [1, 1], drawableSize: [Float(width), Float(height)], trailSize: [4, 4])
+        encoder.setFragmentBytes(&display, length: MemoryLayout<DisplayUniforms>.stride, index: 1)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
         let readback = try #require(device.makeBuffer(length: width * height * 4, options: .storageModeShared))

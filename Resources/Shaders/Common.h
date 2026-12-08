@@ -177,3 +177,48 @@ static inline float2 globalTexCoord(float2 latLon) {
 }
 
 constexpr sampler globalSampler(s_address::repeat, t_address::clamp_to_edge, filter::linear);
+
+// 2D simplex noise in [-1, 1] (Ashima Arts / Stefan Gustavson, MIT; the standard GLSL formulation).
+static inline float3 permute289(float3 x) { return fmod(((x * 34.0) + 1.0) * x, 289.0); }
+
+static inline float simplexNoise(float2 v) {
+    const float4 C = float4(0.211324865405187, 0.366025403784439, -0.577350269189626, 0.024390243902439);
+    float2 i = floor(v + dot(v, C.yy));
+    float2 x0 = v - i + dot(i, C.xx);
+    float2 i1 = (x0.x > x0.y) ? float2(1.0, 0.0) : float2(0.0, 1.0);
+    float4 x12 = x0.xyxy + C.xxzz;
+    x12.xy -= i1;
+    i = fmod(i, 289.0);
+    float3 p = permute289(permute289(i.y + float3(0.0, i1.y, 1.0)) + i.x + float3(0.0, i1.x, 1.0));
+    float3 m = max(0.5 - float3(dot(x0, x0), dot(x12.xy, x12.xy), dot(x12.zw, x12.zw)), 0.0);
+    m = m * m;
+    m = m * m;
+    float3 x = 2.0 * fract(p * C.www) - 1.0;
+    float3 h = abs(x) - 0.5;
+    float3 ox = floor(x + 0.5);
+    float3 a0 = x - ox;
+    m *= 1.79284291400159 - 0.85373472095314 * (a0 * a0 + h * h);
+    float3 g = float3(a0.x * x0.x + h.x * x0.y, a0.y * x12.x + h.y * x12.y, a0.z * x12.z + h.z * x12.w);
+    return 130.0 * dot(m, g);
+}
+
+// Fractal Brownian motion in [0, 1]: `octaves` of simplex noise, frequency x2 and amplitude x0.5 each.
+static inline float fbm(float2 p, int octaves) {
+    float sum = 0.0, amplitude = 0.5, norm = 0.0;
+    for (int i = 0; i < octaves; i++) {
+        sum += amplitude * simplexNoise(p);
+        norm += amplitude;
+        p = p * 2.0 + float2(17.3, 9.1);
+        amplitude *= 0.5;
+    }
+    return 0.5 + 0.5 * sum / norm;
+}
+
+constant float3 cloudLitKeys[4]   = { float3(0x3A, 0x46, 0x58), float3(0xB8, 0x9A, 0xA8), float3(0xF2, 0xC8, 0xA0), float3(0xC8, 0xD2, 0xDC) };
+constant float3 cloudShadeKeys[4] = { float3(0x14, 0x1B, 0x26), float3(0x2A, 0x24, 0x38), float3(0x4A, 0x3A, 0x44), float3(0x5A, 0x68, 0x78) };
+
+// Sun direction on screen (north up), from azimuth in degrees clockwise from north.
+static inline float2 sunDirection2D(float azimuthDegrees) {
+    float a = azimuthDegrees * M_PI_F / 180.0;
+    return float2(sin(a), -cos(a));
+}

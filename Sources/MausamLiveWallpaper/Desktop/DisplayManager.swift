@@ -101,7 +101,7 @@ final class DisplayManager {
     }
 
     /// The newest trail and glow of a display, for wallpaper stills.
-    func latestTargets(for displayID: CGDirectDisplayID) -> (trail: MTLTexture, glow: MTLTexture)? {
+    func latestTargets(for displayID: CGDirectDisplayID) -> (trail: MTLTexture, glow: MTLTexture, cloud: MTLTexture)? {
         controllers[displayID]?.latestTargets
     }
 

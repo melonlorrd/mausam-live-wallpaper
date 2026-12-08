@@ -13,8 +13,8 @@ final class DisplayRenderer: NSObject, MTKViewDelegate {
     private(set) var frameCount = 0
 
     /// Newest trail and glow, for wallpaper stills.
-    var latestTargets: (trail: MTLTexture, glow: MTLTexture)? {
-        targets.map { ($0.previous, $0.glowA) }
+    var latestTargets: (trail: MTLTexture, glow: MTLTexture, cloud: MTLTexture)? {
+        targets.map { ($0.previous, $0.glowA, $0.cloud) }
     }
 
     /// Region change: start the next frame from empty trails.
@@ -56,6 +56,10 @@ final class DisplayRenderer: NSObject, MTKViewDelegate {
             context.trails.encode(targets, into: buffer, frame: uniforms, display: display,
                                   particles: particles, field: context.field.textures)
             context.composite.encodeGlow(from: targets.next, into: targets, commandBuffer: buffer)
+            // Skipped while clouds are switched off and fully faded out.
+            if uniforms.cloudOpacity > 0 {
+                context.clouds.encode(targets, into: buffer, frame: uniforms, display: display, field: context.field.textures)
+            }
             frame = uniforms
             trailUpdated = true
         }
@@ -66,7 +70,8 @@ final class DisplayRenderer: NSObject, MTKViewDelegate {
         }
         if let frame, let targets, let display {
             let trail = trailUpdated ? targets.next : targets.previous
-            context.encodeScene(into: encoder, frame: frame, display: display, trail: trail, glow: targets.glowA)
+            context.encodeScene(into: encoder, frame: frame, display: display, trail: trail, glow: targets.glowA,
+                                 cloud: targets.cloud)
         }
         encoder.endEncoding()
         buffer.present(drawable)

@@ -105,7 +105,7 @@ final class WallpaperMirror {
     /// Draws one frame into a private texture and copies it to a CPU-readable buffer; the texture and
     /// buffer live only for this call.
     private func renderFrame(width: Int, height: Int, uniforms: FrameUniforms,
-                             targets: (trail: MTLTexture, glow: MTLTexture)) async -> Data? {
+                             targets: (trail: MTLTexture, glow: MTLTexture, cloud: MTLTexture)) async -> Data? {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: DesktopWindowController.pixelFormat, width: width, height: height, mipmapped: false)
         descriptor.usage = .renderTarget
@@ -124,7 +124,7 @@ final class WallpaperMirror {
         let display = context.displayUniforms(drawable: CGSize(width: width, height: height),
                                               trail: CGSize(width: targets.trail.width, height: targets.trail.height))
         context.encodeScene(into: encoder, frame: uniforms, display: display, trail: targets.trail, glow: targets.glow,
-                            includeDebug: false)
+                            cloud: targets.cloud, includeDebug: false)
         encoder.endEncoding()
 
         guard let blit = commandBuffer.makeBlitCommandEncoder() else { return nil }

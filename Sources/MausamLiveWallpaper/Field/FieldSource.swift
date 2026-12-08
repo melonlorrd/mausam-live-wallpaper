@@ -140,30 +140,9 @@ final class FieldSource {
     var sunElevation: Float = FieldSource.nightElevation
     var sunAzimuth: Float = 0
 
-    /// Coastline opacity fades between 0 and 1 over `fadeSeconds` when `showCoastlines` changes (rule 12).
-    static let fadeSeconds = 1.5
-    private var coastlineFrom: Float = 1
-    private var coastlineTo: Float = 1
-    private var coastlineChange: Double = -.infinity
-
-    func setCoastlinesVisible(_ visible: Bool, at time: Double) {
-        let target: Float = visible ? 1 : 0
-        guard target != coastlineTo else { return }
-        coastlineFrom = coastlineOpacity(at: time)
-        coastlineTo = target
-        coastlineChange = time
-    }
-
-    /// At launch: the configured state without a fade.
-    func setCoastlinesVisibleImmediately(_ visible: Bool) {
-        (coastlineFrom, coastlineTo) = visible ? (1, 1) : (0, 0)
-        coastlineChange = -.infinity
-    }
-
-    func coastlineOpacity(at time: Double) -> Float {
-        let t = Float(min(max((time - coastlineChange) / Self.fadeSeconds, 0), 1))
-        return coastlineFrom + (coastlineTo - coastlineFrom) * t
-    }
+    /// Coastlines and clouds fade over 1.5 s when `showCoastlines` or `showClouds` changes (rule 12).
+    var coastlines = OpacityFade(visible: true)
+    var clouds = OpacityFade(visible: true)
     /// Centre of the current region (lat0, lon0); zero until a location is resolved.
     var regionCenter: SIMD2<Float> = .zero
 
@@ -190,12 +169,39 @@ final class FieldSource {
             gridSize: SIMD2(Float(size.columns), Float(size.rows)),
             gridSpacing: Float(size.spacing),
             trailFade: 1, particleAlpha: 0, lineWidthPixels: 0,
-            sunElevation: sunElevation, sunAzimuth: sunAzimuth, cloudOpacity: 0,
-            coastlineOpacity: coastlineOpacity(at: time),
+            sunElevation: sunElevation, sunAzimuth: sunAzimuth, cloudOpacity: clouds.value(at: time),
+            coastlineOpacity: coastlines.value(at: time),
             particleCount: 0, frameIndex: frameIndex)
     }
 }
 
 private extension Float {
     var asInterval: TimeInterval { TimeInterval(self) }
+}
+
+/// An opacity that fades between 0 and 1 over `seconds` when switched (rule 12). Evaluated from the clock.
+struct OpacityFade: Equatable, Sendable {
+    static let seconds = 1.5
+    private var from: Float
+    private var to: Float
+    private var change: Double = -.infinity
+
+    /// The configured state at launch, without a fade.
+    init(visible: Bool) {
+        from = visible ? 1 : 0
+        to = from
+    }
+
+    mutating func set(visible: Bool, at time: Double) {
+        let target: Float = visible ? 1 : 0
+        guard target != to else { return }
+        from = value(at: time)
+        to = target
+        change = time
+    }
+
+    func value(at time: Double) -> Float {
+        let t = Float(min(max((time - change) / Self.seconds, 0), 1))
+        return from + (to - from) * t
+    }
 }

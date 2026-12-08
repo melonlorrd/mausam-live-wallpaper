@@ -47,7 +47,7 @@ final class CompositePass {
 
     /// Background, trails, glow, vignette, scene fade and dithering, into the current render pass.
     func encode(into encoder: MTLRenderCommandEncoder, frame: FrameUniforms, display: DisplayUniforms,
-                trail: MTLTexture, glow: MTLTexture, statics: StaticTextures) {
+                trail: MTLTexture, glow: MTLTexture, cloud: MTLTexture, statics: StaticTextures) {
         guard let compositePipeline else { return }
         var frame = frame
         var display = display
@@ -58,6 +58,7 @@ final class CompositePass {
         encoder.setFragmentTexture(glow, index: 1)
         encoder.setFragmentTexture(statics.landSDF, index: 2)
         encoder.setFragmentTexture(statics.nightLights, index: 3)
+        encoder.setFragmentTexture(cloud, index: 4)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
     }
 }

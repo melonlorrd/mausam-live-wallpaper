@@ -85,7 +85,8 @@ final class AppCoordinator {
            let statics = StaticTextures(device: device, resources: resources) {
             let field = FieldSource(textures: FieldTextures(device: device), grid: currentGrid())
             fieldSource = field
-            field.setCoastlinesVisibleImmediately(store.current.showCoastlines)
+            field.coastlines = OpacityFade(visible: store.current.showCoastlines)
+            field.clouds = OpacityFade(visible: store.current.showClouds)
             field.start()
             if dev { windDebug = WindDebugPass(device: device, pixelFormat: DesktopWindowController.pixelFormat, field: field) }
             // Quality is read at launch; switching it while running is task 6.1.
@@ -94,7 +95,8 @@ final class AppCoordinator {
             let context = RenderContext(device: device, queue: queue, field: field, quality: quality,
                                         trails: TrailPass(device: device),
                                         composite: CompositePass(device: device, drawableFormat: DesktopWindowController.pixelFormat),
-                                        statics: statics, windDebug: windDebug, particles: particles)
+                                        clouds: CloudPass(device: device), statics: statics,
+                                        windDebug: windDebug, particles: particles)
             renderContext = context
             loadShaders(device: device, directory: resources.appendingPathComponent("Shaders", isDirectory: true))
             let manager = DisplayManager(context: context)
@@ -141,6 +143,7 @@ final class AppCoordinator {
                 try renderContext?.particles?.rebuild(from: library)
                 try renderContext?.trails.rebuild(from: library)
                 try renderContext?.composite.rebuild(from: library)
+                try renderContext?.clouds.rebuild(from: library)
                 // After the 3 s fade-in, once trails have built up, so the first still shows the scene.
                 Task {
                     try? await Task.sleep(for: .seconds(5))
@@ -162,6 +165,7 @@ final class AppCoordinator {
             try renderContext?.particles?.rebuild(from: library)
             try renderContext?.trails.rebuild(from: library)
             try renderContext?.composite.rebuild(from: library)
+            try renderContext?.clouds.rebuild(from: library)
         } catch {
             logger.error("Pipeline rebuild failed, keeping previous: \(String(describing: error), privacy: .public)")
             DevConsole.write("pipeline rebuild failed, keeping previous: \(error)")
@@ -209,7 +213,10 @@ final class AppCoordinator {
             resolveLocation()
         }
         if config.showCoastlines != previous.showCoastlines {
-            fieldSource?.setCoastlinesVisible(config.showCoastlines, at: AppClock.now)
+            fieldSource?.coastlines.set(visible: config.showCoastlines, at: AppClock.now)
+        }
+        if config.showClouds != previous.showClouds {
+            fieldSource?.clouds.set(visible: config.showClouds, at: AppClock.now)
         }
         if config.mirrorSystemWallpaper != previous.mirrorSystemWallpaper {
             wallpaperMirror?.isEnabled = config.mirrorSystemWallpaper
@@ -219,7 +226,7 @@ final class AppCoordinator {
             logger.info("Quality change takes effect after a restart until task 6.1")
             DevConsole.write("quality change takes effect after a restart (task 6.1)")
         }
-        // showClouds and the overlay itself: Milestone 5. batterySaver: task 6.1.
+        // The overlay itself: task 5.3. batterySaver: task 6.1.
         updateStatusLine()
     }
 

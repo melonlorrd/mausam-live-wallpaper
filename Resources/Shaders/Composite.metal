@@ -42,7 +42,8 @@ fragment float4 compositeFragment(FullScreenVertex in [[stage_in]],
                                   texture2d<float> trail [[texture(0)]],
                                   texture2d<float> glow [[texture(1)]],
                                   texture2d<float> landSDF [[texture(2)]],
-                                  texture2d<float> nightLights [[texture(3)]]) {
+                                  texture2d<float> nightLights [[texture(3)]],
+                                  texture2d<float> clouds [[texture(4)]]) {
     float elevation = frame.sunElevation;
     float3 background = mix(paletteColour(bgTopKeys, elevation), paletteColour(bgBottomKeys, elevation), in.uv.y);
     float3 colour = background;
@@ -58,6 +59,10 @@ fragment float4 compositeFragment(FullScreenVertex in [[stage_in]],
     float nightFactor = 1.0 - smoothstep(-6.0, 0.0, elevation);
     float lights = nightLights.sample(globalSampler, global).r * nightFactor;  // x (1 - cloud.a x 0.8) with clouds (5.2)
     colour += paletteColour(cityLightKeys, elevation) * lights;
+
+    // Clouds over the ground, under the wind.
+    float4 cloud = clouds.sample(linearClamp, in.uv);
+    colour = colour * (1.0 - cloud.a * frame.cloudOpacity) + cloud.rgb * frame.cloudOpacity;
 
     colour += trail.sample(linearClamp, in.uv).rgb;
     colour += glow.sample(linearClamp, in.uv).rgb * glowStrength;
