@@ -295,6 +295,12 @@ final class AppCoordinator {
     }
 
     private func startWeatherObservers() {
+        // `--dev` only: start offline (MAUSAM_SIMULATE_OFFLINE=1) to test an offline cold start without
+        // turning the network off.
+        if dev, ProcessInfo.processInfo.environment["MAUSAM_SIMULATE_OFFLINE"] == "1" {
+            weatherProvider.offline = true
+            DevConsole.write("weather: simulating offline from launch")
+        }
         weather.onField = { [weak self] field in self?.receive(field) }
         weather.onStatusChange = { [weak self] in self?.updateStatusLine() }
         let center = NSWorkspace.shared.notificationCenter

@@ -91,6 +91,7 @@ As built (task 4.4, 2026-12-09): `WeatherScheduler` (main actor) owns the loop; 
 - Write with `Data.write(to:options: .atomic)`. A file that fails to decode is deleted and treated as missing.
 - On launch, the cache for the current region is used immediately if present, whatever its age; a fetch follows if it is older than the refresh interval.
 - A forecast is **stale** when `FieldTiming.frame` reports `isStale` (now is past the last forecast hour). Stale data keeps animating on the last hour and the status line and overlay show its age.
+- Offline cold start verified (task 4.7, 2026-12-09) with `MAUSAM_SIMULATE_OFFLINE=1` (`--dev` only; starts with every request failing like a lost network) and a cache made 5 h old: the cached wind was drawn 0.13 s after launch, the fetch failed and was retried after 60 s, and the status line read "Offline · last updated 5 h ago". A real Wi-Fi-off test is left to the maintainer (it would also disconnect the agent).
 
 ## Request budget
 
