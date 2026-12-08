@@ -131,6 +131,8 @@ Initial state (CPU, once, then copied to private storage): random positions, `pr
 
 Clear both trail textures to zero when created and on region change.
 
+Implementation notes (2026-12-08): `lineWidthPixels` depends on each display's backing scale, so each display overrides it in its copy of `FrameUniforms` (uniforms are set per encoder). The segment speed for `particleColour` is the blended wind sampled at `position`. Until `SolarPosition` (task 3.2) `sunElevation` is −90, i.e. the Night palette column. Until the composite (task 2.5) the trail texture is added onto the placeholder gradient after `linearToSrgb`; measured mean luminance in the calm mood 0.218 (limit 0.25), stable to ±0.001 over 20 frames.
+
 ## 3. Cloud pass
 
 Fragment shader over the cloud texture. For each pixel's region UV:

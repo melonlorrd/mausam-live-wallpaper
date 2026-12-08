@@ -1,3 +1,5 @@
+import Foundation
+
 /// Pure particle rules from docs/rendering.md (Constants, Advection), shared by Swift and tests.
 enum ParticleMath {
     static let metersPerDegree = 111_320.0
@@ -5,6 +7,9 @@ enum ParticleMath {
     static let crossingSeconds = 30.0    // a referenceSpeed wind crosses the region width in this time
     static let lifetimeRange: ClosedRange<Float> = 4...10
     static let maxFrameTime: Float = 0.1 // seconds; a stall never makes particles jump
+    static let trailHalfLife = 0.6       // seconds
+    static let particleAlpha: Float = 0.35
+    static let lineWidthPoints = 1.25
 
     static func particleCount(for quality: QualityLevel) -> Int {
         switch quality {
@@ -12,6 +17,33 @@ enum ParticleMath {
         case .balanced: 20_000
         case .high: 40_000
         }
+    }
+
+    /// Trail textures are this fraction of the drawable size.
+    static func trailScale(for quality: QualityLevel) -> Double {
+        switch quality {
+        case .low: 0.33
+        case .balanced: 0.5
+        case .high: 0.75
+        }
+    }
+
+    /// Frame-rate independent: `pow(0.5, dt / trailHalfLife)`.
+    static func trailFade(dt: Float) -> Float {
+        Float(pow(0.5, Double(dt) / trailHalfLife))
+    }
+
+    /// Line width in trail pixels: 1.25 pt x backing scale x trail scale.
+    static func lineWidthPixels(backingScale: Double, trailScale: Double) -> Float {
+        Float(lineWidthPoints * backingScale * trailScale)
+    }
+
+    /// Aspect-fill scale from display UV to region UV (docs/data-model.md, Display UV): the region
+    /// fills the display and the excess is cropped around the centre.
+    static func regionUVScale(displayAspect: Double, regionAspect: Double) -> SIMD2<Float> {
+        displayAspect >= regionAspect
+            ? SIMD2(1, Float(regionAspect / displayAspect))
+            : SIMD2(Float(displayAspect / regionAspect), 1)
     }
 
     /// `visualTimeScale = W · m / (referenceSpeed · crossingSeconds)`.

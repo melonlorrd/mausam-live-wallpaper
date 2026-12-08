@@ -45,6 +45,8 @@ final class DesktopWindowController {
         window.setFrame(screen.frame, display: true)
         window.contentView = metalView
         window.orderFront(nil)  // never makeKey or activate
+        // MTKView only reports later size changes; size the per-display textures for the current one.
+        renderer.mtkView(metalView, drawableSizeWillChange: metalView.drawableSize)
 
         self.window = window
         self.metalView = metalView
@@ -96,6 +98,8 @@ final class DesktopWindowController {
     }
 
     var frameCount: Int { renderer.frameCount }
+
+    var latestTrail: MTLTexture? { renderer.latestTrail }
 
     /// A paused `MTKView` draws no frames at all.
     func setRendering(_ rendering: Bool, framesPerSecond: Int) {

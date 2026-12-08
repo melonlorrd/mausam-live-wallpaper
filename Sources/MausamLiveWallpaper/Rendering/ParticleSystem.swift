@@ -12,8 +12,9 @@ final class ParticleSystem {
     let count: Int
     private let buffers: [MTLBuffer]
     private var current = 0
+    /// The buffer holding the latest positions, read by the trail pass.
+    var currentBuffer: MTLBuffer { buffers[current] }
     private var advectPipeline: MTLComputePipelineState?
-    private var pointPipeline: MTLRenderPipelineState?
     private var lastStep: Double?
     private var frameIndex: UInt32 = 0
     /// Uniforms of the latest step, reused by every display's draw in the same frame.
@@ -45,29 +46,11 @@ final class ParticleSystem {
         logger.info("\(count) particles")
     }
 
-    func rebuild(from library: ShaderLibrary, pixelFormat: MTLPixelFormat) throws {
-        guard let advect = library.makeFunction("advectParticles"),
-              let vertex = library.makeFunction("particlePointVertex"),
-              let fragment = library.makeFunction("particlePointFragment") else {
-            throw ShaderLibrary.CompileError(file: "Particles.metal", message: "particle functions missing")
+    func rebuild(from library: ShaderLibrary) throws {
+        guard let advect = library.makeFunction("advectParticles") else {
+            throw ShaderLibrary.CompileError(file: "Particles.metal", message: "advectParticles missing")
         }
-        let compute = try device.makeComputePipelineState(function: advect)
-        let descriptor = MTLRenderPipelineDescriptor()
-        descriptor.vertexFunction = vertex
-        descriptor.fragmentFunction = fragment
-        guard let attachment = descriptor.colorAttachments[0] else {
-            throw ShaderLibrary.CompileError(file: "Particles.metal", message: "no colour attachment")
-        }
-        attachment.pixelFormat = pixelFormat
-        // Additive, premultiplied.
-        attachment.isBlendingEnabled = true
-        attachment.rgbBlendOperation = .add
-        attachment.sourceRGBBlendFactor = .one
-        attachment.destinationRGBBlendFactor = .one
-        attachment.sourceAlphaBlendFactor = .zero
-        attachment.destinationAlphaBlendFactor = .one
-        let points = try device.makeRenderPipelineState(descriptor: descriptor)
-        (advectPipeline, pointPipeline) = (compute, points)
+        advectPipeline = try device.makeComputePipelineState(function: advect)
     }
 
     /// Steps the simulation unless another display already did in this frame. `framesPerSecond` is the
@@ -82,6 +65,8 @@ final class ParticleSystem {
         var frame = field.frameUniforms(time: now, frameIndex: frameIndex)
         frame.dt = dt
         frame.particleCount = UInt32(count)
+        frame.trailFade = ParticleMath.trailFade(dt: dt)
+        frame.particleAlpha = ParticleMath.particleAlpha
         uniforms = frame
 
         encoder.setComputePipelineState(advectPipeline)
@@ -95,15 +80,5 @@ final class ParticleSystem {
                                 threadsPerThreadgroup: MTLSize(width: width, height: 1, depth: 1))
         encoder.endEncoding()
         current = 1 - current
-    }
-
-    /// Draws the current particles as points (until the trail pass, task 2.4).
-    func encodePoints(into encoder: MTLRenderCommandEncoder) {
-        guard let pointPipeline else { return }
-        var frame = uniforms
-        encoder.setRenderPipelineState(pointPipeline)
-        encoder.setVertexBuffer(buffers[current], offset: 0, index: 0)
-        encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
-        encoder.drawPrimitives(type: .point, vertexStart: 0, vertexCount: count)
     }
 }

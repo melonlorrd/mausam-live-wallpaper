@@ -61,7 +61,7 @@ final class WallpaperMirror {
         guard let displayID = screen.displayID else { return }
         let width = Int((screen.frame.width * screen.backingScaleFactor).rounded())
         let height = Int((screen.frame.height * screen.backingScaleFactor).rounded())
-        guard let frame = await renderFrame(width: width, height: height) else {
+        guard let frame = await renderFrame(width: width, height: height, trail: context.latestTrail(displayID)) else {
             logger.error("Display \(displayID): could not render a still")
             return
         }
@@ -101,7 +101,7 @@ final class WallpaperMirror {
 
     /// Draws one frame into a private texture and copies it to a CPU-readable buffer; the texture and
     /// buffer live only for this call.
-    private func renderFrame(width: Int, height: Int) async -> Data? {
+    private func renderFrame(width: Int, height: Int, trail: MTLTexture?) async -> Data? {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: DesktopWindowController.pixelFormat, width: width, height: height, mipmapped: false)
         descriptor.usage = .renderTarget
@@ -117,7 +117,7 @@ final class WallpaperMirror {
         renderPass.colorAttachments[0].clearColor = DesktopWindowController.backgroundColour
         renderPass.colorAttachments[0].storeAction = .store
         guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPass) else { return nil }
-        context.encodeScene(into: encoder, frameIndex: 0, includeDebug: false)
+        context.encodeScene(into: encoder, trail: trail, frameIndex: 0, includeDebug: false)
         encoder.endEncoding()
 
         guard let blit = commandBuffer.makeBlitCommandEncoder() else { return nil }

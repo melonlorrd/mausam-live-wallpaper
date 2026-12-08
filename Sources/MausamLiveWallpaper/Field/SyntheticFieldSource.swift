@@ -58,6 +58,9 @@ final class SyntheticFieldSource {
         logger.debug("Synthetic field hour \(hour) uploaded (\(self.mood.rawValue, privacy: .public))")
     }
 
+    /// No sun position before SolarPosition (task 3.2): the Night palette column (below -12 degrees).
+    static let nightElevation: Float = -90
+
     /// Uniforms for the moment `time`; cheap and allocation-free, safe to call every frame.
     /// Particle and lighting fields are filled by later passes.
     func frameUniforms(time: Double, frameIndex: UInt32) -> FrameUniforms {
@@ -72,7 +75,7 @@ final class SyntheticFieldSource {
             gridSize: SIMD2(Float(grid.columns), Float(grid.rows)),
             gridSpacing: Float(grid.spacing),
             trailFade: 1, particleAlpha: 0, lineWidthPixels: 0,
-            sunElevation: 0, sunAzimuth: 0, cloudOpacity: 0, coastlineOpacity: 0,
+            sunElevation: Self.nightElevation, sunAzimuth: 0, cloudOpacity: 0, coastlineOpacity: 0,
             particleCount: 0, frameIndex: frameIndex)
     }
 }

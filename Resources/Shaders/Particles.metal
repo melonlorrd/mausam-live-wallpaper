@@ -1,5 +1,4 @@
-// Particle simulation (docs/rendering.md, 1. Advection) and, until the trail pass (task 2.4),
-// a plain point view of the particles.
+// Particle simulation (docs/rendering.md, 1. Advection).
 #include "Common.h"
 
 kernel void advectParticles(device const Particle *in [[buffer(0)]],
@@ -24,26 +23,3 @@ kernel void advectParticles(device const Particle *in [[buffer(0)]],
     out[i] = p;
 }
 
-struct PointVertex {
-    float4 position [[position]];
-    float pointSize [[point_size]];
-    float alpha;
-};
-
-// Region UV to clip space; display UV equals region UV until aspect-fill arrives with the trail pass.
-vertex PointVertex particlePointVertex(uint vid [[vertex_id]],
-                                       device const Particle *particles [[buffer(0)]],
-                                       constant FrameUniforms &frame [[buffer(1)]]) {
-    Particle p = particles[vid];
-    PointVertex out;
-    out.position = float4(p.position.x * 2.0 - 1.0, 1.0 - p.position.y * 2.0, 0.0, 1.0);
-    out.pointSize = 2.0;
-    float t = p.age / p.lifetime;
-    out.alpha = smoothstep(0.0, 0.15, t) * (1.0 - smoothstep(0.75, 1.0, t)) * frame.sceneFade;
-    return out;
-}
-
-fragment float4 particlePointFragment(PointVertex in [[stage_in]]) {
-    // Pale cyan, premultiplied for additive blending.
-    return float4(float3(0.45, 0.75, 0.85) * 0.5 * in.alpha, 0.0);
-}

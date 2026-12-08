@@ -87,3 +87,55 @@ static inline uint pcgHash(uint v) {
 static inline float rand01(uint x) {
     return float(x) / 4294967295.0;
 }
+
+// Colour spaces: palette tokens are sRGB hex (docs/visual-design.md); blending happens in linear RGB.
+static inline float3 srgbToLinear(float3 c) {
+    return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045);
+}
+
+static inline float3 linearToSrgb(float3 c) {
+    c = max(c, 0.0);
+    return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, c * 12.92, c <= 0.0031308);
+}
+
+// Palette keys at sun elevations -12 (night), -4 (twilight), +4 (golden), +15 (day), as sRGB 0-255.
+constant float paletteElevations[4] = { -12.0, -4.0, 4.0, 15.0 };
+constant float3 windLowKeys[4]  = { float3(0x0E, 0x4A, 0x55), float3(0x2A, 0x45, 0x60), float3(0x5A, 0x4A, 0x55), float3(0x4C, 0x6E, 0x85) };
+constant float3 windMidKeys[4]  = { float3(0x4F, 0xB3, 0xC8), float3(0x8A, 0xA6, 0xD0), float3(0xE0, 0xB4, 0x8A), float3(0xA9, 0xCC, 0xE0) };
+constant float3 windHighKeys[4] = { float3(0xD8, 0xF4, 0xFF), float3(0xE8, 0xE4, 0xFF), float3(0xFF, 0xE6, 0xC8), float3(0xF2, 0xFA, 0xFF) };
+
+// A palette token at the given sun elevation, interpolated linearly in linear RGB between keys and
+// held constant below the first key and above the last.
+static inline float3 paletteColour(constant float3 keys[4], float elevation) {
+    if (elevation <= paletteElevations[0]) return srgbToLinear(keys[0] / 255.0);
+    for (int i = 0; i < 3; i++) {
+        if (elevation <= paletteElevations[i + 1]) {
+            float t = (elevation - paletteElevations[i]) / (paletteElevations[i + 1] - paletteElevations[i]);
+            return mix(srgbToLinear(keys[i] / 255.0), srgbToLinear(keys[i + 1] / 255.0), t);
+        }
+    }
+    return srgbToLinear(keys[3] / 255.0);
+}
+
+// Particle colour by wind speed in m/s (docs/rendering.md, 2. Trail pass), linear RGB.
+static inline float3 particleColour(float speed, float elevation) {
+    float k = pow(clamp(speed / 20.0, 0.0, 1.0), 0.7);
+    float3 low = paletteColour(windLowKeys, elevation);
+    float3 mid = paletteColour(windMidKeys, elevation);
+    float3 high = paletteColour(windHighKeys, elevation);
+    return k < 0.5 ? mix(low, mid, k * 2.0) : mix(mid, high, (k - 0.5) * 2.0);
+}
+
+// Fade in over the first 15% of a particle's life and out over the last 25%.
+static inline float lifeEnvelope(float t) {
+    return smoothstep(0.0, 0.15, t) * (1.0 - smoothstep(0.75, 1.0, t));
+}
+
+// Aspect-fill between display UV and region UV (docs/data-model.md, Display UV).
+static inline float2 displayToRegionUV(float2 displayUV, constant DisplayUniforms &display) {
+    return 0.5 + (displayUV - 0.5) * display.regionUVScale;
+}
+
+static inline float2 regionToDisplayUV(float2 regionUV, constant DisplayUniforms &display) {
+    return 0.5 + (regionUV - 0.5) / display.regionUVScale;
+}

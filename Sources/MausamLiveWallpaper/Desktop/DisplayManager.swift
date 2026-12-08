@@ -95,6 +95,11 @@ final class DisplayManager {
         controllers.values.forEach(applyState)
     }
 
+    /// The newest trail texture of a display, for wallpaper stills.
+    func latestTrail(for displayID: CGDirectDisplayID) -> MTLTexture? {
+        controllers[displayID]?.latestTrail
+    }
+
     /// Frames drawn per display since launch, for the `--dev` frame log.
     var frameCounts: [(id: CGDirectDisplayID, frames: Int)] {
         controllers.sorted { $0.key < $1.key }.map { ($0.key, $0.value.frameCount) }

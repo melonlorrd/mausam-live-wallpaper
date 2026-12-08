@@ -51,10 +51,12 @@ final class AppCoordinator {
             if dev { windDebug = WindDebugPass(device: device, pixelFormat: DesktopWindowController.pixelFormat, field: field) }
             // Config default quality until ConfigStore (task 3.3); power adaptation is task 6.1.
             let particles = ParticleSystem(device: device, queue: queue, field: field, quality: .balanced)
-            let context = RenderContext(device: device, queue: queue, gradient: pass, windDebug: windDebug, particles: particles)
+            let context = RenderContext(device: device, queue: queue, field: field, gradient: pass,
+                                        trails: TrailPass(device: device), windDebug: windDebug, particles: particles)
             renderContext = context
             loadShaders(device: device, directory: resources.appendingPathComponent("Shaders", isDirectory: true))
             let manager = DisplayManager(context: context)
+            context.latestTrail = { [weak manager] in manager?.latestTrail(for: $0) }
             manager.onAllWindowsOccludedChange = { [visibility] in visibility.setAllWindowsOccluded($0) }
             let mirror = WallpaperMirror(context: context)
             wallpaperMirror = mirror
@@ -88,7 +90,8 @@ final class AppCoordinator {
                 try await library.loadAll()
                 try gradientPass?.rebuild(from: library)
                 try windDebug?.rebuild(from: library)
-                try renderContext?.particles?.rebuild(from: library, pixelFormat: DesktopWindowController.pixelFormat)
+                try renderContext?.particles?.rebuild(from: library)
+                try renderContext?.trails.rebuild(from: library, drawableFormat: DesktopWindowController.pixelFormat)
                 mirrorWallpaper(reason: "launch")
             } catch {
                 logger.error("Shader compilation failed: \(String(describing: error), privacy: .public)")
@@ -104,7 +107,8 @@ final class AppCoordinator {
         do {
             try gradientPass?.rebuild(from: library)
             try windDebug?.rebuild(from: library)
-            try renderContext?.particles?.rebuild(from: library, pixelFormat: DesktopWindowController.pixelFormat)
+            try renderContext?.particles?.rebuild(from: library)
+            try renderContext?.trails.rebuild(from: library, drawableFormat: DesktopWindowController.pixelFormat)
         } catch {
             logger.error("Pipeline rebuild failed, keeping previous: \(String(describing: error), privacy: .public)")
             DevConsole.write("pipeline rebuild failed, keeping previous: \(error)")
