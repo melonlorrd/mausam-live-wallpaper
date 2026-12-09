@@ -66,4 +66,4 @@ Location: coordinates used directly (name = `name` or `12.97°N 77.59°E`); stri
 
 Small `NSWindow`: name, version, "Weather data by Open-Meteo.com (CC BY 4.0)" with link, "Map data from Natural Earth (public domain)", "Night lights: NASA Earth Observatory (public domain)", config path.
 
-As built (task 7.1, 2026-12-09): `AboutWindowController`, AppKit only (wind symbol, centred stack); "Open-Meteo.com" links to https://open-meteo.com/; the config path is selectable and truncates in the middle. Menu: "About Mausam Live Wallpaper" in every build. Verified on hardware. macOS 26+ (D35): clear, full-size-content window, hidden title, content in one `NSGlassEffectView` (corner radius 0; the window clips it to the system corner shape), movable by its background.
+As built (task 7.1, 2026-12-09): `AboutWindowController`, AppKit only (wind symbol, centred stack); "Open-Meteo.com" links to https://open-meteo.com/; the config path is selectable and truncates in the middle. Menu: "About Mausam Live Wallpaper" in every build. Verified on hardware.

@@ -25,8 +25,6 @@ scripts/run-dev.sh
 log stream --predicate 'subsystem == "com.example.mausam-live-wallpaper"' --level debug   # if refused, --dev mirrors key diagnostics to stderr
 ```
 
-Plain `swift build` links with `--sysroot`, so the binary records `sdk` = deployment target and AppKit uses the pre-macOS 26 look (no Liquid Glass). `scripts/build.sh` and `run-dev.sh` add `-Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$(xcrun --show-sdk-path)"`; check with `otool -l <binary> | grep -A4 LC_BUILD_VERSION` (D35).
-
 A change is done only when build and test pass with zero new warnings.
 
 ## Resource lookup

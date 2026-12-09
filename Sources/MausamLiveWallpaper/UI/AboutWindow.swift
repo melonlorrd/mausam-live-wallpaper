@@ -61,36 +61,14 @@ final class AboutWindowController {
         let container = NSView()
         container.addSubview(stack)
         NSLayoutConstraint.activate([
-            // The safe area excludes the title bar when the content runs underneath it (glass).
-            stack.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor, constant: 20),
+            stack.topAnchor.constraint(equalTo: container.topAnchor, constant: 20),
             stack.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -20),
             stack.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 28),
             stack.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -28),
         ])
-        if #available(macOS 26, *) {
-            Self.applyGlass(to: window, content: container)
-        } else {
-            window.contentView = container
-        }
+        window.contentView = container
         window.center()
         return window
-    }
-
-    /// Liquid Glass: a clear window whose whole content, title bar area included, is one glass pane,
-    /// so the live wallpaper shows through.
-    @available(macOS 26, *)
-    private static func applyGlass(to window: NSWindow, content: NSView) {
-        window.styleMask.insert(.fullSizeContentView)
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.isMovableByWindowBackground = true
-        let glass = NSGlassEffectView()
-        // Square glass: the window clips it to the system corner shape. Any own radius leaves a gap.
-        glass.cornerRadius = 0
-        glass.contentView = content
-        window.contentView = glass
     }
 
     private func label(_ text: String, font: NSFont, colour: NSColor = .labelColor) -> NSTextField {
