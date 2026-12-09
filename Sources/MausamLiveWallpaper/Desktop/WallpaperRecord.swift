@@ -55,6 +55,25 @@ enum WallpaperMirrorRules {
         current?.lastPathComponent == "\(displayID)-a.png" ? "\(displayID)-b.png" : "\(displayID)-a.png"
     }
 
+    /// What a Space switch does for one display. macOS keeps a wallpaper per Space and
+    /// `setDesktopImageURL` changes only the current one, so each Space is brought up to date when visited.
+    enum SpaceRefresh: Equatable, Sendable {
+        case none
+        /// The Space shows another wallpaper: set the latest still.
+        case set(name: String)
+        /// The Space already points at the latest still's path, but may show an older cached copy of it:
+        /// clone the still to the other name and set that.
+        case clone(from: String, to: String)
+    }
+
+    static func spaceRefresh(for displayID: CGDirectDisplayID, current: URL?, latest: URL?) -> SpaceRefresh {
+        guard let latest else { return .none }
+        guard let current, current.standardizedFileURL == latest.standardizedFileURL else {
+            return .set(name: latest.lastPathComponent)
+        }
+        return .clone(from: latest.lastPathComponent, to: nextStillName(for: displayID, current: current))
+    }
+
     /// A coarse fingerprint of a BGRA frame: the pixels on an evenly spaced grid.
     static func signature(bgra: UnsafeRawBufferPointer, width: Int, height: Int, bytesPerRow: Int, grid: Int = 32) -> [UInt8] {
         guard width > 0, height > 0 else { return [] }

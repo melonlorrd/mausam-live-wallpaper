@@ -48,6 +48,19 @@ import Testing
         #expect(Rules.nextStillName(for: 5, current: stills.appendingPathComponent("5-b.png")) == "5-a.png")
     }
 
+    @Test func spaceRefresh() {
+        let latest = stills.appendingPathComponent("5-a.png")
+        // Nothing mirrored yet.
+        #expect(Rules.spaceRefresh(for: 5, current: URL(fileURLWithPath: "/x/hills.png"), latest: nil) == .none)
+        // The user's own wallpaper, an older still, or no wallpaper on this Space: set the latest still.
+        #expect(Rules.spaceRefresh(for: 5, current: URL(fileURLWithPath: "/x/hills.png"), latest: latest) == .set(name: "5-a.png"))
+        #expect(Rules.spaceRefresh(for: 5, current: stills.appendingPathComponent("5-b.png"), latest: latest)
+                == .set(name: "5-a.png"))
+        #expect(Rules.spaceRefresh(for: 5, current: nil, latest: latest) == .set(name: "5-a.png"))
+        // Same path as the latest still: possibly a stale cached copy, so a clone under the other name.
+        #expect(Rules.spaceRefresh(for: 5, current: latest, latest: latest) == .clone(from: "5-a.png", to: "5-b.png"))
+    }
+
     @Test func signatureDetectsChange() {
         let width = 64, height = 48
         var frame = [UInt8](repeating: 20, count: width * height * 4)

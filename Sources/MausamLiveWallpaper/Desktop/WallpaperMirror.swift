@@ -19,6 +19,10 @@ final class WallpaperMirror {
     private var isMirroring = false
     private var isPending = false
     private var timer: Task<Void, Never>?
+    /// The still last set on each display, for bringing other Spaces up to date.
+    private var latestStill: [CGDirectDisplayID: URL] = [:]
+    private var spaceObserver: NSObjectProtocol?
+    private var spaceRefreshTask: Task<Void, Never>?
     /// `mirrorSystemWallpaper` from the config. Turning it off stops mirroring; nothing is restored automatically.
     var isEnabled = true
 
@@ -40,6 +44,78 @@ final class WallpaperMirror {
     func stop() {
         timer?.cancel()
         timer = nil
+        spaceRefreshTask?.cancel()
+        if let spaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver) }
+        spaceObserver = nil
+    }
+
+    /// `setDesktopImageURL` changes only the current Space, so each Space gets the latest still when visited.
+    /// Waits 1 s so quick swipes across several Spaces cost one refresh.
+    func startSpaceRefresh() {
+        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.spaceRefreshTask?.cancel()
+                self.spaceRefreshTask = Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(1))
+                    guard !Task.isCancelled else { return }
+                    self?.refreshCurrentSpace()
+                }
+            }
+        }
+    }
+
+    private func refreshCurrentSpace() {
+        // A running mirror sets the current Space itself.
+        guard isEnabled, !isMirroring else { return }
+        let workspace = NSWorkspace.shared
+        for screen in NSScreen.screens {
+            guard let displayID = screen.displayID else { continue }
+            let current = workspace.desktopImageURL(for: screen)
+            let url: URL
+            switch WallpaperMirrorRules.spaceRefresh(for: displayID, current: current, latest: latestStill[displayID]) {
+            case .none:
+                continue
+            case .set(let name):
+                url = stillsFolder.appendingPathComponent(name)
+            case .clone(let from, let to):
+                url = stillsFolder.appendingPathComponent(to)
+                do {
+                    // A clone on APFS: no pixel data is copied.
+                    try? FileManager.default.removeItem(at: url)
+                    try FileManager.default.copyItem(at: stillsFolder.appendingPathComponent(from), to: url)
+                } catch {
+                    logger.error("Display \(displayID): could not clone the still: \(error.localizedDescription, privacy: .public)")
+                    continue
+                }
+            }
+            set(url, on: screen, displayID: displayID, current: current, reason: "space changed")
+        }
+    }
+
+    /// Records the user's own wallpaper of this Space first, so `restore-wallpaper` can put it back.
+    @discardableResult
+    private func set(_ url: URL, on screen: NSScreen, displayID: CGDirectDisplayID, current: URL?, reason: String) -> Bool {
+        let workspace = NSWorkspace.shared
+        if let current {
+            recordOriginal([displayID: Self.wallpaper(current, options: workspace.desktopImageOptions(for: screen))])
+        }
+        do {
+            try workspace.setDesktopImageURL(url, for: screen, options: [
+                .imageScaling: NSNumber(value: NSImageScaling.scaleProportionallyUpOrDown.rawValue),
+                .allowClipping: true,
+            ])
+        } catch {
+            logger.error("Display \(displayID): wallpaper mirror failed: \(error.localizedDescription, privacy: .public)")
+            DevConsole.write("display \(displayID): wallpaper mirror failed: \(error)")
+            return false
+        }
+        latestStill[displayID] = url
+        logger.info("Display \(displayID): wallpaper set to \(url.lastPathComponent, privacy: .public) (\(reason, privacy: .public))")
+        DevConsole.write("display \(displayID): wallpaper set to \(url.lastPathComponent) (\(reason))")
+        return true
     }
 
     /// Requests during a run are merged into one more run afterwards.
@@ -84,19 +160,13 @@ final class WallpaperMirror {
             try await Task.detached(priority: .utility) {
                 try Self.writePNG(frame, width: width, height: height, colorSpace: colorSpace, to: url)
             }.value
-            if let current {
-                recordOriginal([displayID: Self.wallpaper(current, options: workspace.desktopImageOptions(for: screen))])
-            }
-            try workspace.setDesktopImageURL(url, for: screen, options: [
-                .imageScaling: NSNumber(value: NSImageScaling.scaleProportionallyUpOrDown.rawValue),
-                .allowClipping: true,
-            ])
-            lastStills[displayID] = (width, height, signature)
-            logger.info("Display \(displayID): wallpaper set to \(url.lastPathComponent, privacy: .public) (\(reason, privacy: .public))")
-            DevConsole.write("display \(displayID): wallpaper set to \(url.lastPathComponent) (\(reason))")
         } catch {
-            logger.error("Display \(displayID): wallpaper mirror failed: \(error.localizedDescription, privacy: .public)")
-            DevConsole.write("display \(displayID): wallpaper mirror failed: \(error)")
+            logger.error("Display \(displayID): could not write the still: \(error.localizedDescription, privacy: .public)")
+            DevConsole.write("display \(displayID): could not write the still: \(error)")
+            return
+        }
+        if set(url, on: screen, displayID: displayID, current: current, reason: reason) {
+            lastStills[displayID] = (width, height, signature)
         }
     }
 

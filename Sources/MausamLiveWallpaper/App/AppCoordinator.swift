@@ -142,6 +142,7 @@ final class AppCoordinator {
             if !state.isRunning { self?.mirrorWallpaper(reason: "paused") }
         }
         mirror.startTimer { [visibility] in visibility.state.isRunning }
+        mirror.startSpaceRefresh()
         manager.start()
         manager.apply(visibility.state)
         manager.overlay = overlay

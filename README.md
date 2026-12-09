@@ -79,6 +79,8 @@ The menu also has Pause/Resume, Reveal Config in Finder, Reload Config, About an
 
 Mission Control, other Spaces and the login screen show the macOS wallpaper, not the live view. So the app sets a still of its own frame as the system wallpaper from time to time, and those places match the live view. Your previous wallpaper is recorded and put back when you uninstall. Turn this off with `"mirrorSystemWallpaper": false`.
 
+macOS keeps a separate wallpaper for each Space and the app can only change the Space you are on, so each Space picks up the latest still when you visit it. A Space you have not visited for a while can show an older still in Mission Control. To refresh every Space at once, pick the newest file in `~/Library/Caches/mausam-live-wallpaper/wallpaper/` in System Settings → Wallpaper.
+
 ## Everyday commands
 
 | Task | Command |
