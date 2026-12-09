@@ -11,4 +11,9 @@ if launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; then
     echo "Stopping the installed LaunchAgent; scripts/restart.sh starts it again."
     launchctl bootout "$DOMAIN/$LABEL"
 fi
-exec swift run mausam-live-wallpaper --dev "$@"
+
+# SwiftPM links with --sysroot, from which clang cannot read the SDK version, so the binary records
+# sdk = deployment target and AppKit draws the pre-macOS 26 look. Passing -isysroot fixes it.
+SDK_FLAGS="-Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc $(xcrun --show-sdk-path)"
+# shellcheck disable=SC2086
+exec swift run $SDK_FLAGS mausam-live-wallpaper --dev "$@"
