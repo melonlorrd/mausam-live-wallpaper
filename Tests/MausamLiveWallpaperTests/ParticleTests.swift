@@ -4,10 +4,9 @@ import Testing
 @testable import MausamLiveWallpaper
 
 @Suite struct ParticleMathTests {
-    @Test func countsByQuality() {
-        #expect(ParticleMath.particleCount(for: .low) == 2_400)  // D32
-        #expect(ParticleMath.particleCount(for: .balanced) == 6_000)
-        #expect(ParticleMath.particleCount(for: .high) == 12_000)
+    @Test(arguments: [(QualityLevel.low, 2_400), (.balanced, 6_000), (.high, 12_000)])
+    func countsByQuality(quality: QualityLevel, expected: Int) {
+        #expect(ParticleMath.particleCount(for: quality) == expected)
     }
 
     @Test func velocityScaleCrossesRegionInThirtySeconds() {
@@ -53,7 +52,13 @@ import Testing
             let shaders = try #require(ResourceLocator.locate(override: nil, executableURL: nil)).appendingPathComponent("Shaders")
             let common = try String(contentsOf: shaders.appendingPathComponent("Common.h"), encoding: .utf8)
             var source = try String(contentsOf: shaders.appendingPathComponent("Particles.metal"), encoding: .utf8)
-            source += "\nkernel void hashProbe(device uint *io [[buffer(0)]], uint i [[thread_position_in_grid]]) { io[i] = pcgHash(io[i]); }\n"
+            source += """
+
+                kernel void hashProbe(device uint *io [[buffer(0)]], uint i [[thread_position_in_grid]]) {
+                    io[i] = pcgHash(io[i]);
+                }
+
+                """
             library = try await device.makeLibrary(
                 source: ShaderSource.inliningCommon(source, fileName: "Particles.metal", common: common), options: nil)
             (self.device, self.queue) = (device, queue)
@@ -69,7 +74,8 @@ import Testing
                 bytes.withUnsafeBytes { encoder.setBytes($0.baseAddress!, length: bytes.count, index: buffers.count) }
             }
             for (index, texture) in textures.enumerated() { encoder.setTexture(texture, index: index) }
-            encoder.dispatchThreads(MTLSize(width: count, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 32, height: 1, depth: 1))
+            encoder.dispatchThreads(MTLSize(width: count, height: 1, depth: 1),
+                                    threadsPerThreadgroup: MTLSize(width: 32, height: 1, depth: 1))
             encoder.endEncoding()
             commands.commit()
             await commands.completed()

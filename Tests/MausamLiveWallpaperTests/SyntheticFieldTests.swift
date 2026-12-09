@@ -3,14 +3,14 @@ import Testing
 @testable import MausamLiveWallpaper
 
 @Suite struct SyntheticFieldTests {
-    let grid = SyntheticField.Grid(width: 24, spacing: 1, aspect: 16.0 / 10.0)
+    let grid = GridLayout(width: 24, spacing: 1, aspect: 16.0 / 10.0)
 
     @Test func gridMatchesSpecDefault() {
         // docs/location-and-regions.md: W = 24, H = 15 at 16:10, 27 x 18 points.
         #expect(grid.height == 15)
         #expect(grid.columns == 27)
         #expect(grid.rows == 18)
-        #expect(SyntheticField.Grid(width: 24, spacing: 1, aspect: 10).height == 4)  // minimum 4 s
+        #expect(GridLayout(width: 24, spacing: 1, aspect: 10).height == 4)  // minimum 4 s
     }
 
     @Test func gridPointsRunNorthToSouthAndWestToEast() {

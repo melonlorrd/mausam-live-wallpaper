@@ -7,8 +7,13 @@ struct OpenMeteoProvider: WeatherProvider {
     static let endpoint = "https://api.open-meteo.com/v1/forecast"
     static let batchSize = 100
     static let pauseBetweenBatches: Duration = .milliseconds(250)
-    static let hourlyVariables = "wind_speed_10m,wind_direction_10m,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation"
-    static let currentVariables = "temperature_2m,relative_humidity_2m,surface_pressure,wind_speed_10m,wind_direction_10m,cloud_cover,precipitation,is_day"
+    static let hourlyVariables = [
+        "wind_speed_10m", "wind_direction_10m", "cloud_cover_low", "cloud_cover_mid", "cloud_cover_high", "precipitation",
+    ].joined(separator: ",")
+    static let currentVariables = [
+        "temperature_2m", "relative_humidity_2m", "surface_pressure", "wind_speed_10m", "wind_direction_10m",
+        "cloud_cover", "precipitation", "is_day",
+    ].joined(separator: ",")
 
     private let session: URLSession
 

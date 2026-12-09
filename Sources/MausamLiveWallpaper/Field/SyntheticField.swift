@@ -34,27 +34,6 @@ enum SyntheticField {
     /// Wind from the west is positive u (rule 9: from 270° gives u = +speed).
     static let westerly: Float = 3
 
-    /// Grid layout for a region (docs/location-and-regions.md, Region and Grid construction):
-    /// one margin cell on every side, row 0 north, column 0 west.
-    struct Grid: Equatable, Sendable {
-        var width: Double     // W, map degrees
-        var height: Double    // H, map degrees
-        var spacing: Double   // s
-        var columns: Int { Int((width / spacing).rounded()) + 3 }
-        var rows: Int { Int((height / spacing).rounded()) + 3 }
-
-        /// `H = round((W / aspect) / s) · s`, at least `4 s`; `W` rounded to a multiple of `s`.
-        init(width: Double, spacing: Double, aspect: Double) {
-            self.spacing = spacing
-            (self.width, self.height) = RegionMath.size(width: width, spacing: spacing, aspect: aspect)
-        }
-
-        /// Map-space position of a grid point, x east and y north, origin at the region centre.
-        func mapPoint(column: Int, row: Int) -> SIMD2<Double> {
-            SIMD2(-width / 2 + Double(column - 1) * spacing, height / 2 - Double(row - 1) * spacing)
-        }
-    }
-
     /// One Rankine-like vortex. Positions and sizes are fractions of the region width or height,
     /// so the pattern looks the same at any region size. Positive `turn` is anticlockwise.
     struct Vortex: Sendable {
@@ -80,7 +59,7 @@ enum SyntheticField {
     }
 
     /// Wind (u east, v north, m/s) at a map-space point and time.
-    static func wind(at point: SIMD2<Double>, time: TimeInterval, grid: Grid, mood: Mood) -> SIMD2<Float> {
+    static func wind(at point: SIMD2<Double>, time: TimeInterval, grid: GridLayout, mood: Mood) -> SIMD2<Float> {
         var velocity = SIMD2<Double>(Double(westerly), 0)
         let size = SIMD2(grid.width, grid.height)
         for vortex in vortices {
@@ -97,7 +76,7 @@ enum SyntheticField {
     }
 
     /// Wind for every grid point as interleaved (u, v), laid out [row][column] like `wind0`.
-    static func windGrid(_ grid: Grid, time: TimeInterval, mood: Mood) -> [Float] {
+    static func windGrid(_ grid: GridLayout, time: TimeInterval, mood: Mood) -> [Float] {
         var values: [Float] = []
         values.reserveCapacity(grid.columns * grid.rows * 2)
         for row in 0..<grid.rows {
@@ -111,9 +90,9 @@ enum SyntheticField {
     }
 
     /// Cloud cover for every grid point as interleaved (low, mid, high, precipitation).
-    static func cloudGrid(_ grid: Grid, mood: Mood) -> [Float] {
+    static func cloudGrid(_ grid: GridLayout, mood: Mood) -> [Float] {
         let cloud = mood.cloud
-        return Array((0..<(grid.columns * grid.rows)).map { _ in [cloud.x, cloud.y, cloud.z, cloud.w] }.joined())
+        return Array(repeating: [cloud.x, cloud.y, cloud.z, cloud.w], count: grid.pointCount).flatMap { $0 }
     }
 
     /// The synthetic hour containing `time`, and how far through it `time` is (0..<1).

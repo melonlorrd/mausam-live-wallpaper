@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import MausamLiveWallpaper
 
-/// docs/roadmap.md task 4.2: decoding with recorded fixtures (single object, array, nulls, error body).
+/// Decoding with recorded fixtures (single object, array, nulls, error body).
 @Suite struct OpenMeteoProviderTests {
     private func fixture(_ name: String) throws -> Data {
         let url = try #require(Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures"))

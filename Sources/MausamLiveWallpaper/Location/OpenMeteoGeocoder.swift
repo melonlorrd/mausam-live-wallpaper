@@ -61,7 +61,8 @@ struct OpenMeteoGeocoder: Geocoding {
         }
         guard let http = response as? HTTPURLResponse else { throw GeocodingError.badResponse }
         if http.statusCode == 429 {
-            throw GeocodingError.rateLimited(retryAfter: RetrySchedule.rateLimitDelay(retryAfter: http.value(forHTTPHeaderField: "Retry-After")))
+            let retryAfter = http.value(forHTTPHeaderField: "Retry-After")
+            throw GeocodingError.rateLimited(retryAfter: RetrySchedule.rateLimitDelay(retryAfter: retryAfter))
         }
         return try Self.decode(data, status: http.statusCode)
     }

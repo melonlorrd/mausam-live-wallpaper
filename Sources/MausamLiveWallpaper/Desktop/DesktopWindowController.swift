@@ -17,7 +17,7 @@ final class DesktopWindowController {
     /// Shown until shaders are ready: night `bgTop` #05080F from docs/visual-design.md.
     static let backgroundColour = MTLClearColor(red: 5.0 / 255, green: 8.0 / 255, blue: 15.0 / 255, alpha: 1)
 
-    /// Colour space of the drawn values; wallpaper stills are tagged with the same one so they match (D31).
+    /// Colour space of the drawn values; wallpaper stills are tagged with the same one so they match.
     static let colorSpaceName = CGColorSpace.sRGB
 
     init(screen: NSScreen, context: RenderContext) {
@@ -58,7 +58,7 @@ final class DesktopWindowController {
     }
 
     /// How long a window must stay occluded before rendering stops. Mission Control and Space
-    /// transitions flip the state several times within a fraction of a second (decision D30).
+    /// transitions flip the state several times within a fraction of a second.
     static let occlusionGrace: Duration = .seconds(1)
 
     /// Starts false: `occlusionState` is empty until AppKit has reported once, which must not count as covered.
@@ -111,7 +111,7 @@ final class DesktopWindowController {
     func attachOverlay(_ overlay: OverlayView) { overlay.attach(to: metalView) }
 
     /// Frames come from our own display link, not MTKView's: MTKView's link fires on every refresh (120 Hz on
-    /// ProMotion) and skips to reach 30 fps, waking the app four times as often (docs/performance.md, task 6.2).
+    /// ProMotion) and skips to reach 30 fps, waking the app four times as often (docs/performance.md).
     /// A link limited to the frame rate is called only that often and lets the display lower its refresh.
     private lazy var ticker = FrameTicker { [weak self] in self?.metalView.draw() }
     private var displayLink: CADisplayLink?

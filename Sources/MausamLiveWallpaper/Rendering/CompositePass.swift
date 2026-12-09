@@ -24,7 +24,7 @@ final class CompositePass {
     }
 
     /// Blur the trail horizontally into glowB (quarter size, downsampling as it reads), then vertically into
-    /// glowA. Two passes; the separate downsample pass was folded in (task 6.2).
+    /// glowA. Two passes; the separate downsample pass was folded in.
     func encodeGlow(from trail: MTLTexture, into targets: DisplayTargets, commandBuffer: MTLCommandBuffer) {
         guard let blurPipeline else { return }
         // One glow texel in UV; the same for both passes, whatever the source's resolution.

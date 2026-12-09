@@ -1,7 +1,7 @@
 import Foundation
 import os
 
-/// Feeds `FieldTextures` (task 4.5, FieldBuilder in docs/weather-data.md): the real forecast when there is one,
+/// Feeds `FieldTextures` (docs/weather-data.md, Field builder): the real forecast when there is one,
 /// otherwise the synthetic field (also used for Debug Panel moods). Hour `index0` goes into `wind0/cloud0` and
 /// `index1` into `wind1/cloud1`; a timer advances them at each hour boundary (never the render loop), and
 /// `fieldBlend` is computed per frame from the wall clock.
@@ -9,7 +9,7 @@ import os
 final class FieldSource {
     private let logger = Logger(subsystem: AppInfo.loggerSubsystem, category: "field")
     let textures: FieldTextures
-    private(set) var grid: SyntheticField.Grid
+    private(set) var grid: GridLayout
     private(set) var mood: SyntheticField.Mood = SyntheticField.defaultMood
     private var uploadedHour: TimeInterval = -1
     private var timer: Task<Void, Never>?
@@ -34,7 +34,7 @@ final class FieldSource {
         return (grid.width, grid.height)
     }
 
-    init(textures: FieldTextures, grid: SyntheticField.Grid) {
+    init(textures: FieldTextures, grid: GridLayout) {
         self.textures = textures
         self.grid = grid
     }
@@ -57,7 +57,7 @@ final class FieldSource {
         boundaryTimer = nil
     }
 
-    func setGrid(_ newGrid: SyntheticField.Grid) {
+    func setGrid(_ newGrid: GridLayout) {
         guard newGrid != grid else { return }
         grid = newGrid
         refresh(force: true)
@@ -133,10 +133,10 @@ final class FieldSource {
         logger.debug("Synthetic field hour \(hour) uploaded (\(self.mood.rawValue, privacy: .public))")
     }
 
-    /// No sun position before SolarPosition (task 3.2): the Night palette column (below -12 degrees).
+    /// Used while there is no sun position (no region yet): the Night palette column (below -12 degrees).
     static let nightElevation: Float = -90
 
-    /// Sun elevation passed to shaders; the Debug Panel overrides it (task 2.6).
+    /// Sun elevation passed to shaders; the Debug Panel overrides it.
     var sunElevation: Float = FieldSource.nightElevation
     var sunAzimuth: Float = 0
 

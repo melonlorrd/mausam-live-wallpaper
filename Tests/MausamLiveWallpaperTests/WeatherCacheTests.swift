@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import MausamLiveWallpaper
 
-/// docs/roadmap.md task 4.3: store/load round trip; eviction.
+/// Store/load round trip; eviction.
 @Suite struct WeatherCacheTests {
     private func temporaryDirectory() -> URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("weather-cache-\(UUID().uuidString)", isDirectory: true)

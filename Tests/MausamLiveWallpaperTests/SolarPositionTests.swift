@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import MausamLiveWallpaper
 
-/// docs/roadmap.md, Sun position tests (±1.5° tolerance).
+/// Sun position (±1.5° tolerance).
 @Suite struct SolarPositionTests {
     private func date(_ text: String) -> Date {
         let formatter = ISO8601DateFormatter()

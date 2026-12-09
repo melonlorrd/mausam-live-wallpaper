@@ -10,7 +10,7 @@ enum AppPaths {
     }
 }
 
-/// Pure rules of the wallpaper mirror (D31, docs/desktop-integration.md, System wallpaper).
+/// Pure rules of the wallpaper mirror (docs/desktop-integration.md, System wallpaper).
 enum WallpaperMirrorRules {
     static let stillsFolderName = "wallpaper"
     static let originalRecordName = "original-wallpaper.json"

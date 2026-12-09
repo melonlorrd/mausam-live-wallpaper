@@ -13,7 +13,7 @@ import Testing
 
     @Test func lineWidthAndTrailScale() {
         #expect(ParticleMath.trailScale(for: .balanced) == 0.5)
-        #expect(ParticleMath.lineWidthPixels(backingScale: 2, trailScale: 0.5) == 1.0)  // D32: 1.0 pt
+        #expect(ParticleMath.lineWidthPixels(backingScale: 2, trailScale: 0.5) == 1.0)  // 1.0 pt
         #expect(ParticleMath.lineWidthPixels(backingScale: 1, trailScale: 0.75) == 0.75)
     }
 
@@ -33,30 +33,14 @@ import Testing
     }
 
     private func windLow(at elevations: [Float]) async throws -> [SIMD4<Float>]? {
-        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else { return nil }
-        let shaders = try #require(ResourceLocator.locate(override: nil, executableURL: nil)).appendingPathComponent("Shaders")
-        let common = try String(contentsOf: shaders.appendingPathComponent("Common.h"), encoding: .utf8)
-        let probe = """
+        let probe = try await ShaderProbe(kernel: "paletteProbe", source: """
         #include "Common.h"
         kernel void paletteProbe(device const float *elevation [[buffer(0)]], device float4 *out [[buffer(1)]],
                                  uint i [[thread_position_in_grid]]) {
             out[i] = float4(paletteColour(windLowKeys, elevation[i]), 0.0);
         }
-        """
-        let library = try await device.makeLibrary(source: ShaderSource.inliningCommon(probe, fileName: "Probe.metal", common: common), options: nil)
-        let pipeline = try await device.makeComputePipelineState(function: try #require(library.makeFunction(name: "paletteProbe")))
-        let input = try #require(elevations.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) })
-        let output = try #require(device.makeBuffer(length: elevations.count * 16))
-        let commands = try #require(queue.makeCommandBuffer())
-        let encoder = try #require(commands.makeComputeCommandEncoder())
-        encoder.setComputePipelineState(pipeline)
-        encoder.setBuffer(input, offset: 0, index: 0)
-        encoder.setBuffer(output, offset: 0, index: 1)
-        encoder.dispatchThreads(MTLSize(width: elevations.count, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 1, height: 1, depth: 1))
-        encoder.endEncoding()
-        commands.commit()
-        await commands.completed()
-        return Array(UnsafeBufferPointer(start: output.contents().assumingMemoryBound(to: SIMD4<Float>.self), count: elevations.count))
+        """)
+        return try await probe?.run(elevations, as: SIMD4<Float>.self)
     }
 
     @Test func nightTwilightAndDayKeys() async throws {

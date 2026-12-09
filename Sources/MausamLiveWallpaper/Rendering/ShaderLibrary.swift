@@ -3,7 +3,7 @@ import Metal
 import os
 
 /// Compiles `Resources/Shaders/*.metal` at runtime, one `MTLLibrary` per file, with `Common.h` inlined
-/// (D23, docs/build.md). With `--dev` it recompiles changed files and keeps the old library on errors.
+/// (docs/build.md). With `--dev` it recompiles changed files and keeps the old library on errors.
 @MainActor
 final class ShaderLibrary {
     struct CompileError: Error, CustomStringConvertible {

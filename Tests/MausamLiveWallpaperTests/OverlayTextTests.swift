@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import MausamLiveWallpaper
 
-/// docs/visual-design.md, Overlay (task 5.3).
+/// Overlay text (docs/visual-design.md, Overlay).
 @Suite struct OverlayTextTests {
     private let point = PointForecast(coordinate: Coordinate(latitude: 13, longitude: 77.5), time: Date(timeIntervalSince1970: 0),
                                       temperature: 24.4, relativeHumidity: 60, surfacePressure: 910, windSpeed: 3.43,

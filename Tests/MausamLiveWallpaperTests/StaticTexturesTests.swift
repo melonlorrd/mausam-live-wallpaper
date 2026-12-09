@@ -4,7 +4,7 @@ import MetalKit
 import Testing
 @testable import MausamLiveWallpaper
 
-/// Task 6.2: the buffer-backed loader must give exactly the values `MTKTextureLoader` gave.
+/// The buffer-backed loader must give exactly the values `MTKTextureLoader` gave.
 @Suite struct StaticTexturesTests {
     private func bytes(_ texture: MTLTexture, device: MTLDevice) async throws -> [UInt8] {
         let queue = try #require(device.makeCommandQueue())

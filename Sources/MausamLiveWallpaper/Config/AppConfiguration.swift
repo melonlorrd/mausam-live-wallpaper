@@ -18,7 +18,7 @@ struct AppConfiguration: Sendable, Equatable {
     var showCoastlines = true
     var showOverlay = false
     var batterySaver = true
-    var mirrorSystemWallpaper = true  // D31
+    var mirrorSystemWallpaper = true
 }
 
 /// Any JSON value, so each key can be checked on its own: a wrong type for one key never loses the others.

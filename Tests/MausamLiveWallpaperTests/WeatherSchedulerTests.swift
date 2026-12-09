@@ -30,6 +30,12 @@ actor FakeWeatherProvider: WeatherProvider {
     }
 }
 
+extension WeatherScheduler.Status {
+    var isOK: Bool {
+        if case .ok = self { true } else { false }
+    }
+}
+
 @MainActor @Suite struct WeatherSchedulerTests {
     let region = RegionMath.makeRegion(around: Coordinate(latitude: 13, longitude: 78), width: 8, aspect: 2, spacing: 1)
 
@@ -37,8 +43,14 @@ actor FakeWeatherProvider: WeatherProvider {
         WeatherCache(directory: FileManager.default.temporaryDirectory.appendingPathComponent("sched-\(UUID().uuidString)"))
     }
 
-    private func waitFor(_ condition: @MainActor () async -> Bool) async {
-        for _ in 0..<200 where !(await condition()) { try? await Task.sleep(for: .milliseconds(10)) }
+    /// Polls for up to 2 s; records a failure at the caller on timeout.
+    private func waitFor(_ condition: @MainActor () async -> Bool,
+                         sourceLocation: SourceLocation = #_sourceLocation) async {
+        for _ in 0..<200 {
+            if await condition() { return }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        Issue.record("Timed out waiting for condition", sourceLocation: sourceLocation)
     }
 
     @Test func fetchesAtOnceWithoutCacheAndStores() async {
@@ -52,7 +64,7 @@ actor FakeWeatherProvider: WeatherProvider {
         #expect(received.count == 1)
         #expect(await provider.fieldCalls == 1)
         #expect(await store.field(for: region) != nil)
-        if case .ok = scheduler.status {} else { Issue.record("status \(scheduler.status)") }
+        #expect(scheduler.status.isOK, "status \(scheduler.status)")
         scheduler.stop()
     }
 
@@ -104,26 +116,32 @@ actor FakeWeatherProvider: WeatherProvider {
         scheduler.onField = { _ in received += 1 }
         scheduler.start(.init(region: region, refreshInterval: 3600, pointCoordinate: nil))
         await waitFor { received == 1 }
-        #expect(received == 1 && !usedBackoff)
+        #expect(received == 1)
+        #expect(!usedBackoff)
         scheduler.stop()
     }
 
-    @Test func dueDelay() {
+    /// (seconds since the last success or nil for never, expected delay) with a 2 h interval.
+    @Test(arguments: [(nil, 0), (3600, 3600), (9000, 0)] as [(TimeInterval?, TimeInterval)])
+    func dueDelay(sinceSuccess: TimeInterval?, expected: TimeInterval) {
         let now = Date(timeIntervalSince1970: 10_000)
-        #expect(WeatherScheduler.delayUntilDue(lastSuccess: nil, now: now, interval: 7200) == 0)
-        #expect(WeatherScheduler.delayUntilDue(lastSuccess: now.addingTimeInterval(-3600), now: now, interval: 7200) == 3600)
-        #expect(WeatherScheduler.delayUntilDue(lastSuccess: now.addingTimeInterval(-9000), now: now, interval: 7200) == 0)
+        let lastSuccess = sinceSuccess.map { now.addingTimeInterval(-$0) }
+        #expect(WeatherScheduler.delayUntilDue(lastSuccess: lastSuccess, now: now, interval: 7200) == expected)
+    }
+
+    @Test(arguments: [(20, "just now"), (40 * 60, "40 min ago"), (5 * 3600, "5 h ago")] as [(TimeInterval, String)])
+    func ageText(secondsAgo: TimeInterval, expected: String) {
+        let now = Date(timeIntervalSince1970: 100_000)
+        #expect(WeatherStatusText.age(of: now.addingTimeInterval(-secondsAgo), now: now) == expected)
     }
 
     @Test func statusLineText() {
         let now = Date(timeIntervalSince1970: 100_000)
-        #expect(WeatherStatusText.age(of: now.addingTimeInterval(-20), now: now) == "just now")
-        #expect(WeatherStatusText.age(of: now.addingTimeInterval(-40 * 60), now: now) == "40 min ago")
-        #expect(WeatherStatusText.age(of: now.addingTimeInterval(-5 * 3600), now: now) == "5 h ago")
-        #expect(WeatherStatusText.line(place: "Bengaluru", status: .ok(updated: now.addingTimeInterval(-2400)), now: now)
-                == "Bengaluru · updated 40 min ago")
-        #expect(WeatherStatusText.line(place: "Bengaluru", status: .failed(lastUpdated: now.addingTimeInterval(-18_000)), now: now)
-                == "Offline · last updated 5 h ago")
-        #expect(WeatherStatusText.line(place: "Bengaluru", status: .fetching, now: now) == "Updating weather…")
+        func line(_ status: WeatherScheduler.Status) -> String {
+            WeatherStatusText.line(place: "Bengaluru", status: status, now: now)
+        }
+        #expect(line(.ok(updated: now.addingTimeInterval(-2400))) == "Bengaluru · updated 40 min ago")
+        #expect(line(.failed(lastUpdated: now.addingTimeInterval(-18_000))) == "Offline · last updated 5 h ago")
+        #expect(line(.fetching) == "Updating weather…")
     }
 }

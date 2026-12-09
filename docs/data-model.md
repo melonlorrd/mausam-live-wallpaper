@@ -96,6 +96,15 @@ struct RegionGrid: Codable, Sendable, Hashable {
     func index(column: Int, row: Int) -> Int { row * columns + column }
 }
 
+/// Grid size without a location (W/s + 3 by H/s + 3); shared by makeGrid, the synthetic field and the budget.
+struct GridLayout: Equatable, Sendable {
+    var width: Double, height: Double, spacing: Double
+    var columns: Int, rows: Int, pointCount: Int    // computed
+    init(width: Double, spacing: Double, aspect: Double)   // via RegionMath.size
+    init(_ region: Region)
+    func mapPoint(column: Int, row: Int) -> SIMD2<Double>
+}
+
 struct FieldForecast: Codable, Sendable {
     var grid: RegionGrid
     var times: [Date]             // hourly, ascending, UTC

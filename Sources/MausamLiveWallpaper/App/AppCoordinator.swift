@@ -3,7 +3,7 @@ import Metal
 import Network
 import os
 
-/// Owns the app's components. Grows with later tasks.
+/// Owns the app's components and wires them together.
 @MainActor
 final class AppCoordinator {
     private let logger = Logger(subsystem: AppInfo.loggerSubsystem, category: "app")
@@ -20,14 +20,14 @@ final class AppCoordinator {
     private var renderContext: RenderContext?
     private var configStore: ConfigStore?
     private let placeResolver = PlaceResolver()
-    /// Real forecasts (Milestone 4). Wrapped so the Debug Panel can simulate a lost network.
+    /// Real forecasts. Wrapped so the Debug Panel can simulate a lost network.
     private let weatherProvider = SwitchableProvider(OpenMeteoProvider())
     private lazy var weather = WeatherScheduler(provider: weatherProvider, cache: WeatherCache())
     private var latestField: FieldForecast?
     private var latestPoint: PointForecast?
     private let overlay = OverlayView(frame: .zero)
     private lazy var about = AboutWindowController { [weak self] in
-        self?.configStore?.url.path ?? ConfigStore.configURL(environment: ProcessInfo.processInfo.environment, home: FileManager.default.homeDirectoryForCurrentUser).path
+        (self?.configStore?.url ?? Self.configURL()).path
     }
     private let networkMonitor = NWPathMonitor()
     /// nil until the first report.
@@ -76,10 +76,7 @@ final class AppCoordinator {
         logger.info("Resources at \(resources.path, privacy: .public)")
         DevConsole.write("resources at \(resources.path)")
 
-        let store = ConfigStore(
-            url: ConfigStore.configURL(environment: ProcessInfo.processInfo.environment,
-                                       home: FileManager.default.homeDirectoryForCurrentUser),
-            defaultFile: resources.appendingPathComponent("default-config.json"))
+        let store = ConfigStore(url: Self.configURL(), defaultFile: resources.appendingPathComponent("default-config.json"))
         store.start()
         store.onChange = { [weak self] new, old in self?.applyConfig(new, previous: old) }
         store.onStatusChange = { [weak self] in self?.updateStatusLine() }
@@ -87,50 +84,7 @@ final class AppCoordinator {
         logger.info("Config at \(store.url.path, privacy: .public)")
         DevConsole.write("config at \(store.url.path)")
 
-        if let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
-           let statics = StaticTextures(device: device, resources: resources) {
-            let field = FieldSource(textures: FieldTextures(device: device), grid: currentGrid())
-            fieldSource = field
-            field.coastlines = OpacityFade(visible: store.current.showCoastlines)
-            field.clouds = OpacityFade(visible: store.current.showClouds)
-            field.start()
-            if dev { windDebug = WindDebugPass(device: device, pixelFormat: DesktopWindowController.pixelFormat, field: field) }
-            // Start at the adapted quality (power state already known), so launch never switches at once.
-            visibility.setConfig(quality: store.current.quality, batterySaver: store.current.batterySaver)
-            let quality = visibility.startingQuality
-            let particles = ParticleSystem(device: device, queue: queue, field: field, quality: quality)
-            let context = RenderContext(device: device, queue: queue, field: field, quality: quality,
-                                        trails: TrailPass(device: device),
-                                        composite: CompositePass(device: device, drawableFormat: DesktopWindowController.pixelFormat),
-                                        clouds: CloudPass(device: device), statics: statics,
-                                        windDebug: windDebug, particles: particles)
-            renderContext = context
-            loadShaders(device: device, directory: resources.appendingPathComponent("Shaders", isDirectory: true))
-            let manager = DisplayManager(context: context)
-            context.latestTargets = { [weak manager] in manager?.latestTargets(for: $0) }
-            manager.onAllWindowsOccludedChange = { [visibility] in visibility.setAllWindowsOccluded($0) }
-            let mirror = WallpaperMirror(context: context)
-            mirror.isEnabled = store.current.mirrorSystemWallpaper
-            wallpaperMirror = mirror
-            manager.onScreensChanged = { [weak self] in
-                guard let self else { return }
-                self.fieldSource?.setGrid(self.currentGrid())
-                self.updateRegion()
-                self.mirrorWallpaper(reason: "displays changed")
-            }
-            visibility.onChange = { [weak self, weak manager] state in
-                manager?.apply(state)
-                if case .running(_, let quality) = state { self?.applyQuality(quality) }
-                if !state.isRunning { self?.mirrorWallpaper(reason: "paused") }
-            }
-            mirror.startTimer { [visibility] in visibility.state.isRunning }
-            manager.start()
-            manager.apply(visibility.state)
-            manager.overlay = overlay
-            displayManager = manager
-        } else {
-            logger.error("No Metal device or command queue available; no wallpaper windows created")
-        }
+        startRendering(resources: resources, config: store.current)
         startWeatherObservers()
         resolveLocation()
         startSunTimer()
@@ -138,6 +92,60 @@ final class AppCoordinator {
         visibility.start()
         if dev { startFrameLog() }
         logger.info("Started \(AppInfo.name, privacy: .public) \(AppInfo.version, privacy: .public)")
+    }
+
+    private static func configURL() -> URL {
+        ConfigStore.configURL(environment: ProcessInfo.processInfo.environment,
+                              home: FileManager.default.homeDirectoryForCurrentUser)
+    }
+
+    /// Creates the Metal context, the desktop windows and the wallpaper mirror. Without a Metal device the app
+    /// still runs (menu, config, weather) but draws nothing.
+    private func startRendering(resources: URL, config: AppConfiguration) {
+        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
+              let statics = StaticTextures(device: device, resources: resources) else {
+            logger.error("No Metal device or command queue available; no wallpaper windows created")
+            return
+        }
+        let field = FieldSource(textures: FieldTextures(device: device), grid: currentGrid())
+        fieldSource = field
+        field.coastlines = OpacityFade(visible: config.showCoastlines)
+        field.clouds = OpacityFade(visible: config.showClouds)
+        field.start()
+        if dev { windDebug = WindDebugPass(device: device, pixelFormat: DesktopWindowController.pixelFormat, field: field) }
+        // Start at the adapted quality (power state already known), so launch never switches at once.
+        visibility.setConfig(quality: config.quality, batterySaver: config.batterySaver)
+        let quality = visibility.startingQuality
+        let particles = ParticleSystem(device: device, queue: queue, field: field, quality: quality)
+        let context = RenderContext(device: device, queue: queue, field: field, quality: quality,
+                                    trails: TrailPass(device: device),
+                                    composite: CompositePass(device: device, drawableFormat: DesktopWindowController.pixelFormat),
+                                    clouds: CloudPass(device: device), statics: statics,
+                                    windDebug: windDebug, particles: particles)
+        renderContext = context
+        loadShaders(device: device, directory: resources.appendingPathComponent("Shaders", isDirectory: true))
+        let manager = DisplayManager(context: context)
+        context.latestTargets = { [weak manager] in manager?.latestTargets(for: $0) }
+        manager.onAllWindowsOccludedChange = { [visibility] in visibility.setAllWindowsOccluded($0) }
+        let mirror = WallpaperMirror(context: context)
+        mirror.isEnabled = config.mirrorSystemWallpaper
+        wallpaperMirror = mirror
+        manager.onScreensChanged = { [weak self] in
+            guard let self else { return }
+            self.fieldSource?.setGrid(self.currentGrid())
+            self.updateRegion()
+            self.mirrorWallpaper(reason: "displays changed")
+        }
+        visibility.onChange = { [weak self, weak manager] state in
+            manager?.apply(state)
+            if case .running(_, let quality) = state { self?.applyQuality(quality) }
+            if !state.isRunning { self?.mirrorWallpaper(reason: "paused") }
+        }
+        mirror.startTimer { [visibility] in visibility.state.isRunning }
+        manager.start()
+        manager.apply(visibility.state)
+        manager.overlay = overlay
+        displayManager = manager
     }
 
     /// Windows show the background colour until this finishes (docs/overview.md, Startup sequence).
@@ -148,11 +156,7 @@ final class AppCoordinator {
         Task {
             do {
                 try await library.loadAll()
-                try windDebug?.rebuild(from: library)
-                try renderContext?.particles?.rebuild(from: library)
-                try renderContext?.trails.rebuild(from: library)
-                try renderContext?.composite.rebuild(from: library)
-                try renderContext?.clouds.rebuild(from: library)
+                try buildPipelines(from: library)
                 // After the 3 s fade-in, once trails have built up, so the first still shows the scene.
                 Task {
                     try? await Task.sleep(for: .seconds(5))
@@ -167,27 +171,31 @@ final class AppCoordinator {
         }
     }
 
+    private func buildPipelines(from library: ShaderLibrary) throws {
+        try windDebug?.rebuild(from: library)
+        try renderContext?.particles?.rebuild(from: library)
+        try renderContext?.trails.rebuild(from: library)
+        try renderContext?.composite.rebuild(from: library)
+        try renderContext?.clouds.rebuild(from: library)
+    }
+
     private func rebuildPipelines() {
         guard let library = shaderLibrary else { return }
         do {
-            try windDebug?.rebuild(from: library)
-            try renderContext?.particles?.rebuild(from: library)
-            try renderContext?.trails.rebuild(from: library)
-            try renderContext?.composite.rebuild(from: library)
-            try renderContext?.clouds.rebuild(from: library)
+            try buildPipelines(from: library)
         } catch {
             logger.error("Pipeline rebuild failed, keeping previous: \(String(describing: error), privacy: .public)")
             DevConsole.write("pipeline rebuild failed, keeping previous: \(error)")
         }
     }
 
-    /// D31: keeps the system wallpaper in step with the live view (docs/desktop-integration.md).
+    /// Keeps the system wallpaper in step with the live view (docs/desktop-integration.md).
     private func mirrorWallpaper(reason: String) {
         guard let mirror = wallpaperMirror else { return }
         Task { await mirror.mirror(reason: reason) }
     }
 
-    /// The primary display's aspect, which shapes the region (D12).
+    /// The primary display's aspect, which shapes the region.
     private func primaryAspect() -> Double {
         let frame = NSScreen.screens.first?.frame ?? .zero
         // Only reached with no screens, when nothing is drawn anyway.
@@ -202,9 +210,9 @@ final class AppCoordinator {
     }
 
     /// Region size from the config width, the budget's spacing and the primary display's aspect.
-    private func currentGrid() -> SyntheticField.Grid {
+    private func currentGrid() -> GridLayout {
         let config = configStore?.current ?? AppConfiguration()
-        return SyntheticField.Grid(width: config.regionWidth, spacing: budgetPlan().spacing, aspect: primaryAspect())
+        return GridLayout(width: config.regionWidth, spacing: budgetPlan().spacing, aspect: primaryAspect())
     }
 
     // MARK: Config
@@ -251,21 +259,23 @@ final class AppCoordinator {
         updateOverlay()
     }
 
-    /// docs/visual-design.md, Overlay: shown only with `showOverlay` and a place; text refreshed with the status line.
+    /// Shown only with `showOverlay` and a place; the text refreshes with the status line
+    /// (docs/visual-design.md, Overlay).
     private func updateOverlay() {
-        let place = effectivePlace
-        let point = latestPoint.flatMap { point in
-            place.map { RegionMath.snap($0.coordinate, spacing: budgetPlan().spacing) == point.coordinate } == true ? point : nil
+        guard let place = effectivePlace else {
+            overlay.setVisible(false)
+            return
         }
-        if let place {
-            overlay.show(OverlayText.lines(place: place.displayName, point: point, status: weather.status, now: Date()))
-        }
-        overlay.setVisible((configStore?.current.showOverlay ?? false) && place != nil)
+        // A point forecast from before a location change belongs to another place.
+        let snapped = RegionMath.snap(place.coordinate, spacing: budgetPlan().spacing)
+        let point = latestPoint?.coordinate == snapped ? latestPoint : nil
+        overlay.show(OverlayText.lines(place: place.displayName, point: point, status: weather.status, now: Date()))
+        overlay.setVisible(configStore?.current.showOverlay ?? false)
     }
 
     // MARK: Location
 
-    /// docs/location-and-regions.md, Where the location comes from.
+    /// Resolves the config `location` in the background (docs/location-and-regions.md, Where the location comes from).
     private func resolveLocation() {
         resolveTask?.cancel()
         guard let store = configStore else { return }
@@ -447,20 +457,28 @@ final class AppCoordinator {
                                 candidate.center.latitude, candidate.center.longitude, candidate.width, candidate.height))
     }
 
-    /// Region change sequence (docs/location-and-regions.md): fade the scene out over 1.5 s, swap the region and
-    /// field, clear the trails, re-seed the particles, fade in over 1.5 s. A change that arrives mid-transition
-    /// fades out from wherever the fade is, so nothing jumps.
     private var qualityTask: Task<Void, Never>?
 
-    /// docs/performance.md: a quality change reallocates per-display textures and re-seeds the particles.
+    /// Starts fading the scene out from wherever the fade is now, so a change mid-transition never jumps.
+    /// Returns the fade-out duration: the full `regionChangeSeconds` from fully visible, less from partway.
+    private func beginFadeOut(_ particles: ParticleSystem) -> TimeInterval {
+        let now = AppClock.now
+        let duration = SceneFade.regionChangeSeconds * Double(particles.fade.value(at: now))
+        particles.fade = particles.fade.retargeted(to: 0, at: now, duration: duration)
+        return duration
+    }
+
+    private func beginFadeIn(_ particles: ParticleSystem) {
+        particles.fade = SceneFade(from: 0, to: 1, start: AppClock.now, duration: SceneFade.regionChangeSeconds)
+    }
+
+    /// A quality change reallocates per-display textures and re-seeds the particles (docs/performance.md).
     /// Fades out and back in like a region change, so the switch is never a jump.
     private func applyQuality(_ quality: QualityLevel) {
         guard let context = renderContext, let particles = context.particles, quality != context.quality else { return }
         context.quality = quality
         qualityTask?.cancel()
-        let now = AppClock.now
-        let fadeOut = SceneFade.regionChangeSeconds * Double(particles.fade.value(at: now))
-        particles.fade = particles.fade.retargeted(to: 0, at: now, duration: fadeOut)
+        let fadeOut = beginFadeOut(particles)
         logger.info("Quality -> \(quality.rawValue, privacy: .public)")
         DevConsole.write("quality: \(quality.rawValue), fading out over \(String(format: "%.2f", fadeOut)) s")
         qualityTask = Task { [weak self] in
@@ -468,11 +486,13 @@ final class AppCoordinator {
             guard let self, !Task.isCancelled, let context = self.renderContext else { return }
             particles.reallocate(for: context.quality)
             self.displayManager?.reallocateTargets()
-            particles.fade = SceneFade(from: 0, to: 1, start: AppClock.now, duration: SceneFade.regionChangeSeconds)
+            self.beginFadeIn(particles)
             DevConsole.write("quality: \(context.quality.rawValue) applied (\(particles.count) particles), fading in")
         }
     }
 
+    /// Region change sequence (docs/location-and-regions.md): fade the scene out over 1.5 s, swap the region and
+    /// field, clear the trails, re-seed the particles, fade in over 1.5 s.
     private func transition(to candidate: Region, field: FieldForecast?) {
         guard let particles = renderContext?.particles else {
             applyRegion(candidate)
@@ -481,10 +501,7 @@ final class AppCoordinator {
         }
         transitionTask?.cancel()
         targetRegion = candidate
-        let now = AppClock.now
-        let visible = Double(particles.fade.value(at: now))
-        let fadeOut = SceneFade.regionChangeSeconds * visible
-        particles.fade = particles.fade.retargeted(to: 0, at: now, duration: fadeOut)
+        let fadeOut = beginFadeOut(particles)
         DevConsole.write(String(format: "region change: fading out over %.2f s", fadeOut))
         transitionTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(fadeOut))
@@ -493,7 +510,7 @@ final class AppCoordinator {
             self.fieldSource?.setForecast(field)
             particles.seed(base: UInt32.random(in: 0...UInt32.max))
             self.displayManager?.clearTrails()
-            particles.fade = SceneFade(from: 0, to: 1, start: AppClock.now, duration: SceneFade.regionChangeSeconds)
+            self.beginFadeIn(particles)
             DevConsole.write("region change: swapped, fading in")
             try? await Task.sleep(for: .seconds(SceneFade.regionChangeSeconds + 2))
             guard !Task.isCancelled else { return }
@@ -521,7 +538,7 @@ final class AppCoordinator {
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
-    /// `--dev` Debug Panel (task 2.6). Settings apply immediately; read-outs update once a second while open.
+    /// `--dev` Debug Panel. Settings apply immediately; read-outs update once a second while open.
     private func showDebugPanel() {
         if debugPanel == nil {
             let panel = DebugPanelController()
@@ -614,7 +631,7 @@ final class AppCoordinator {
         }
     }
 
-    /// Leaves a final still as the system wallpaper (D31), then exits.
+    /// Leaves a final still as the system wallpaper, then exits.
     private func quit() {
         guard !isQuitting else { return }
         isQuitting = true

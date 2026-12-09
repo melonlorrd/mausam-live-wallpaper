@@ -27,7 +27,7 @@ import Testing
 
     @Test func forecastDrivesBlendAndSize() throws {
         guard let device = MTLCreateSystemDefaultDevice() else { return }
-        let synthetic = SyntheticField.Grid(width: 24, spacing: 1, aspect: 1.6)
+        let synthetic = GridLayout(width: 24, spacing: 1, aspect: 1.6)
         let source = FieldSource(textures: FieldTextures(device: device), grid: synthetic)
         // Now is 15 minutes into the first forecast hour.
         let f = forecast(start: Date().addingTimeInterval(-15 * 60))

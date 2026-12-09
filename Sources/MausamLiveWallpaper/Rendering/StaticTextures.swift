@@ -30,7 +30,7 @@ final class StaticTextures {
 
     /// Decodes an 8-bit grey PNG straight into a shared buffer and returns a linear texture over that buffer:
     /// one copy of the pixels, no staging. `MTKTextureLoader` left about 40 MB of decode and staging memory
-    /// in the footprint for the two 4096 x 2048 maps (docs/performance.md, task 6.2). Drawing in the image's
+    /// in the footprint for the two 4096 x 2048 maps (docs/performance.md). Drawing in the image's
     /// own colour space keeps the stored values unconverted.
     nonisolated static func loadGrey(_ url: URL, device: MTLDevice) -> MTLTexture? {
         let noCache = [kCGImageSourceShouldCache: false] as CFDictionary

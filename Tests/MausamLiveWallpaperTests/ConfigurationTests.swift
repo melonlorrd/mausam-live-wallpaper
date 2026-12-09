@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import MausamLiveWallpaper
 
-/// docs/roadmap.md task 3.3: defaults, clamping, wrong types, unknown keys, comments and trailing
+/// Parsing: defaults, clamping, wrong types, unknown keys, comments and trailing
 /// commas, `location` as null / string / object.
 @Suite struct ConfigurationTests {
     private func parse(_ text: String) -> Result<ConfigParser.Parsed, ConfigParser.Failure> {

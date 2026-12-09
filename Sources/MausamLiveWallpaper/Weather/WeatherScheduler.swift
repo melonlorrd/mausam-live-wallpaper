@@ -35,7 +35,9 @@ final class WeatherScheduler {
     var onStatusChange: (() -> Void)?
 
     init(provider: WeatherProvider, cache: WeatherCache,
-         retryDelay: @escaping @MainActor (Int, TimeInterval) -> TimeInterval = { RetrySchedule.delay(afterFailure: $0, normalInterval: $1) }) {
+         retryDelay: @escaping @MainActor (Int, TimeInterval) -> TimeInterval = {
+             RetrySchedule.delay(afterFailure: $0, normalInterval: $1)
+         }) {
         self.provider = provider
         self.cache = cache
         self.retryDelay = retryDelay
@@ -58,7 +60,9 @@ final class WeatherScheduler {
 
     /// Wake or network restored: fetch now if the last success is older than the interval.
     func fetchIfOverdue() {
-        guard let settings, Self.delayUntilDue(lastSuccess: lastSuccess, now: Date(), interval: settings.refreshInterval) == 0 else { return }
+        guard let settings,
+              Self.delayUntilDue(lastSuccess: lastSuccess, now: Date(), interval: settings.refreshInterval) == 0
+        else { return }
         logger.info("Fetch after wake or network change")
         loop?.cancel()
         loop = Task { [weak self] in await self?.run(settings, loadCache: false) }

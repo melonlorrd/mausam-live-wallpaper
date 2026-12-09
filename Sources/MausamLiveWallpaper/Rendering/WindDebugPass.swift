@@ -1,6 +1,6 @@
 import Metal
 
-/// `--dev` view of the bound wind textures (task 2.2): replaces the scene while enabled.
+/// `--dev` view of the bound wind textures: replaces the scene while enabled.
 @MainActor
 final class WindDebugPass {
     private let device: MTLDevice

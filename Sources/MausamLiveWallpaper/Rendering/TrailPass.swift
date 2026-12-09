@@ -4,7 +4,7 @@ import os
 
 /// Per-display textures (docs/rendering.md, Objects): trail A/B at drawable x trailScale (`.rgba16Float`: the
 /// per-frame fade needs the precision), glow A/B at drawable x 0.25 and clouds at x 0.5 in 4-byte formats
-/// (rebuilt every frame, no feedback; task 6.2). Allocated only when the drawable size changes, never in a frame.
+/// (rebuilt every frame, no feedback). Allocated only when the drawable size changes, never in a frame.
 @MainActor
 final class DisplayTargets {
     static let pixelFormat = MTLPixelFormat.rgba16Float

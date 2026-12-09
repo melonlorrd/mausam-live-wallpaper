@@ -46,11 +46,16 @@ import Testing
     }
 
     @Test func displayNameSkipsARepeatedRegion() {
-        let lisbon = GeocodingResult(name: "Lisbon", admin1: "Lisbon", country: "Portugal", coordinate: Coordinate(latitude: 38.72, longitude: -9.13))
-        #expect(PlaceResolver.place(from: lisbon).displayName == "Lisbon")
-        let bengaluru = GeocodingResult(name: "Bengaluru", admin1: "Karnataka", country: "India", coordinate: Coordinate(latitude: 12.97, longitude: 77.59))
-        #expect(PlaceResolver.place(from: bengaluru).displayName == "Bengaluru, Karnataka")
+        #expect(PlaceResolver.place(from: .lisbon).displayName == "Lisbon")
+        #expect(PlaceResolver.place(from: .bengaluru).displayName == "Bengaluru, Karnataka")
     }
+}
+
+extension GeocodingResult {
+    static let lisbon = GeocodingResult(name: "Lisbon", admin1: "Lisbon", country: "Portugal",
+                                        coordinate: Coordinate(latitude: 38.72, longitude: -9.13))
+    static let bengaluru = GeocodingResult(name: "Bengaluru", admin1: "Karnataka", country: "India",
+                                           coordinate: Coordinate(latitude: 12.97, longitude: 77.59))
 }
 
 /// A geocoder that answers from a table and counts calls.
@@ -69,7 +74,7 @@ actor FakeGeocoder: Geocoding {
 }
 
 @MainActor @Suite struct PlaceResolverTests {
-    let lisbon = GeocodingResult(name: "Lisbon", admin1: "Lisbon", country: "Portugal", coordinate: Coordinate(latitude: 38.72, longitude: -9.13))
+    let lisbon = GeocodingResult.lisbon
 
     private func cacheURL() -> URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("geocode-\(UUID().uuidString).json")
@@ -78,8 +83,9 @@ actor FakeGeocoder: Geocoding {
     @Test func coordinatesNeedNoLookup() async {
         let fake = FakeGeocoder([:])
         let resolver = PlaceResolver(geocoder: fake, cacheURL: cacheURL())
-        let result = await resolver.resolve(.coordinate(Coordinate(latitude: 12.97, longitude: 77.59), name: nil))
-        #expect(result == .success(ResolvedPlace(displayName: "12.97°N 77.59°E", coordinate: Coordinate(latitude: 12.97, longitude: 77.59))))
+        let bengaluru = Coordinate(latitude: 12.97, longitude: 77.59)
+        let result = await resolver.resolve(.coordinate(bengaluru, name: nil))
+        #expect(result == .success(ResolvedPlace(displayName: "12.97°N 77.59°E", coordinate: bengaluru)))
         #expect(await fake.calls.isEmpty)
         #expect(await resolver.resolve(.none) == .failure(.notSet))
     }

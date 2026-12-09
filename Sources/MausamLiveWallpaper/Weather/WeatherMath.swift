@@ -45,10 +45,7 @@ enum RequestBudget {
     }
 
     static func points(width: Double, aspect: Double, spacing: Double) -> Int {
-        let size = RegionMath.size(width: width, spacing: spacing, aspect: aspect)
-        let columns = Int((size.width / spacing).rounded()) + 3
-        let rows = Int((size.height / spacing).rounded()) + 3
-        return columns * rows
+        GridLayout(width: width, spacing: spacing, aspect: aspect).pointCount
     }
 
     /// `points × (24 / refreshHours) + (overlay ? 24 / refreshHours : 0)`, rounded up (ignoring float noise).

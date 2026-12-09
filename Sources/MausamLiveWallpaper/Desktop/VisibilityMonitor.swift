@@ -40,8 +40,12 @@ final class VisibilityMonitor {
         observe(distributed, Notification.Name("com.apple.screenIsUnlocked")) { $0.screenLocked = false }
 
         let processInfo = ProcessInfo.processInfo
-        observe(NotificationCenter.default, .NSProcessInfoPowerStateDidChange) { $0.lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled }
-        observe(NotificationCenter.default, ProcessInfo.thermalStateDidChangeNotification) { $0.thermalState = ProcessInfo.processInfo.thermalState }
+        observe(NotificationCenter.default, .NSProcessInfoPowerStateDidChange) {
+            $0.lowPowerMode = processInfo.isLowPowerModeEnabled
+        }
+        observe(NotificationCenter.default, ProcessInfo.thermalStateDidChangeNotification) {
+            $0.thermalState = processInfo.thermalState
+        }
         // IOKit calls back on the main run loop; the callback cannot capture, so it posts a notification.
         observe(NotificationCenter.default, Self.powerSourceChanged) { $0.onBattery = Self.isOnBattery() }
         if let source = IOPSNotificationCreateRunLoopSource({ _ in

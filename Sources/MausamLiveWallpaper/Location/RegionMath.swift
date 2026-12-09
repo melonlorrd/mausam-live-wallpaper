@@ -46,6 +46,32 @@ struct RegionGrid: Codable, Sendable, Hashable {
     func index(column: Int, row: Int) -> Int { row * columns + column }
 }
 
+/// Size and spacing of a region grid, without a location: one margin cell on every side,
+/// `W/s + 3` by `H/s + 3` points, row 0 north, column 0 west.
+struct GridLayout: Equatable, Sendable {
+    var width: Double     // W, map degrees
+    var height: Double    // H, map degrees
+    var spacing: Double   // s
+    var columns: Int { Int((width / spacing).rounded()) + 3 }
+    var rows: Int { Int((height / spacing).rounded()) + 3 }
+    var pointCount: Int { columns * rows }
+
+    /// The layout of a region of configured width on a display of the given aspect (`RegionMath.size`).
+    init(width: Double, spacing: Double, aspect: Double) {
+        self.spacing = spacing
+        (self.width, self.height) = RegionMath.size(width: width, spacing: spacing, aspect: aspect)
+    }
+
+    init(_ region: Region) {
+        (width, height, spacing) = (region.width, region.height, region.spacing)
+    }
+
+    /// Map-space position of a grid point, x east and y north, origin at the region centre.
+    func mapPoint(column: Int, row: Int) -> SIMD2<Double> {
+        SIMD2(-width / 2 + Double(column - 1) * spacing, height / 2 - Double(row - 1) * spacing)
+    }
+}
+
 /// Region and grid construction (docs/location-and-regions.md). Pure.
 enum RegionMath {
     /// Northern and southern limit of a region's edges, in degrees.
@@ -79,21 +105,17 @@ enum RegionMath {
         return Region(center: center, width: w, height: h, spacing: s)
     }
 
-    /// The region plus one margin cell on every side; `W/s + 3` by `H/s + 3` points.
+    /// The region's `GridLayout` points as coordinates.
     static func makeGrid(for region: Region) -> RegionGrid {
-        let s = region.spacing
-        let columns = Int((region.width / s).rounded()) + 3
-        let rows = Int((region.height / s).rounded()) + 3
+        let layout = GridLayout(region)
         var points: [Coordinate] = []
-        points.reserveCapacity(columns * rows)
-        for row in 0..<rows {
-            for column in 0..<columns {
-                let x = -region.width / 2 + Double(column - 1) * s
-                let y = region.height / 2 - Double(row - 1) * s
-                points.append(region.coordinate(map: SIMD2(x, y)))
+        points.reserveCapacity(layout.pointCount)
+        for row in 0..<layout.rows {
+            for column in 0..<layout.columns {
+                points.append(region.coordinate(map: layout.mapPoint(column: column, row: row)))
             }
         }
-        return RegionGrid(region: region, columns: columns, rows: rows, points: points)
+        return RegionGrid(region: region, columns: layout.columns, rows: layout.rows, points: points)
     }
 
     /// Hysteresis: a new region only once the location is more than `threshold` of W or H from the centre.

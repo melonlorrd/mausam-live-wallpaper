@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 import os
 
 /// Sets a still of the live frame as the system wallpaper, so Mission Control thumbnails of other Spaces,
-/// login and restarts look like the live view (D31, docs/desktop-integration.md, System wallpaper).
+/// login and restarts look like the live view (docs/desktop-integration.md, System wallpaper).
 /// Works outside the render loop: it renders its own offscreen frame, never reads a drawable.
 @MainActor
 final class WallpaperMirror {
@@ -101,7 +101,7 @@ final class WallpaperMirror {
     }
 
     /// A rendered still in a shared Metal buffer. It is read in place (signature, PNG encoding) and never
-    /// copied to the heap: malloc keeps freed 24 MB blocks cached in the footprint (task 6.2), while the
+    /// copied to the heap: malloc keeps freed 24 MB blocks cached in the footprint, while the
     /// buffer's memory goes back to the system when it is released.
     struct Still: @unchecked Sendable {  // read-only once rendered
         let buffer: MTLBuffer
